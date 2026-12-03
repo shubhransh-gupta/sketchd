@@ -7,24 +7,76 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1a1a1e" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="A fast, loginless infinite canvas. Draw anything, save it to GitHub, and share it with anyone." />
+
+    <!-- Primary SEO -->
+    <title>Sketch'd — Draw. Save. Share. No account.</title>
+    <meta name="description" content="A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone — free, open source, and no account required." />
+    <meta name="keywords" content="sketchd, sketched, infinite canvas, online drawing tool, whiteboard, excalidraw alternative, free drawing app, vector canvas, diagramming tool, loginless whiteboard" />
+    <meta name="author" content="Shubhransh Gupta" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow" />
+    <meta name="bingbot" content="index, follow" />
+    <link rel="canonical" href="https://sketchd.vercel.app/" />
+
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Sketch'd" />
+
+    <!-- Open Graph -->
+    <meta property="og:site_name" content="Sketch'd" />
     <meta property="og:title" content="Sketch'd — Draw. Save. Share. No account." />
     <meta property="og:description" content="A fast, loginless infinite canvas. Draw anything, save it to GitHub, and share it with anyone." />
-    <meta property="og:image" content="/og-image.svg" />
+    <meta property="og:url" content="https://sketchd.vercel.app/" />
+    <meta property="og:image" content="https://sketchd.vercel.app/og-image.svg" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sketch'd — Draw. Save. Share. No account." />
     <meta name="twitter:description" content="A fast, loginless infinite canvas. Draw anything, save it to GitHub, and share it with anyone." />
+    <meta name="twitter:image" content="https://sketchd.vercel.app/og-image.svg" />
+
+    <!-- Structured data: WebApplication -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Sketch'd",
+      "alternateName": ["Sketched", "Sketchd Infinite Canvas"],
+      "url": "https://sketchd.vercel.app/",
+      "description": "A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone.",
+      "applicationCategory": "DesignApplication",
+      "operatingSystem": "Any",
+      "browserRequirements": "Requires JavaScript",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Shubhransh Gupta",
+        "url": "https://github.com/shubhransh-gupta"
+      },
+      "isAccessibleForFree": true,
+      "inLanguage": "en"
+    }
+    </script>
+
     <link rel="manifest" href="/manifest.json" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-    <title>Sketch'd — Draw. Save. Share. No account.</title>
   </head>
   <body>
+    <noscript>
+      <div style="max-width:720px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif">
+        <h1>Sketch'd — Draw. Save. Share. No account.</h1>
+        <p>A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone.</p>
+        <p><a href="https://sketchd.vercel.app/">Open Sketch'd</a> — JavaScript is required to use the canvas.</p>
+      </div>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
