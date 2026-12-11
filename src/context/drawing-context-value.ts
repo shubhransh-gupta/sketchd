@@ -39,7 +39,7 @@ export interface DrawingContextValue {
   setTtlHours: (hours: RetentionHours) => void;
   undo: () => void;
   redo: () => void;
-  save: (overrideTtlHours?: RetentionHours) => Promise<SaveResult | null>;
+  save: (overrideTtlHours?: RetentionHours, overrideTitle?: string) => Promise<SaveResult | null>;
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
   removeToast: (id: string) => void;
   duplicateSelected: () => void;

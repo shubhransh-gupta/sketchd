@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Loader2, AlertCircle, Trash2, Download, Upload } from 'lucide-react';
 import { useDrawing } from '../../context/drawing-context-value';
-import { exportDrawingJson, parseImportedDrawing } from '../../lib/storage';
+import { exportDrawingJson, isValidDrawingTitle, parseImportedDrawing } from '../../lib/storage';
 import { Logo } from '../Logo/Logo';
 import { ThemeSwitcher } from '../ThemeSwitcher/ThemeSwitcher';
 import { ShareDialog } from '../ShareDialog/ShareDialog';
@@ -31,6 +31,10 @@ export function TopBar({ readOnly = false }: { readOnly?: boolean }) {
   }, [editingTitle]);
 
   const handleShare = async () => {
+    if (!readOnly && !isValidDrawingTitle(metadata.title)) {
+      setShowShare(true);
+      return;
+    }
     if (!readOnly) {
       await save();
     }

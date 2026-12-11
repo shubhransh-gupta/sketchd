@@ -191,6 +191,18 @@ describe('storage', () => {
     );
   });
 
+  it('validates drawing titles with isValidDrawingTitle', async () => {
+    const { isValidDrawingTitle } = await import('../lib/storage');
+    expect(isValidDrawingTitle(undefined)).toBe(false);
+    expect(isValidDrawingTitle('')).toBe(false);
+    expect(isValidDrawingTitle('   ')).toBe(false);
+    expect(isValidDrawingTitle('Untitled')).toBe(false);
+    expect(isValidDrawingTitle('untitled')).toBe(false);
+    expect(isValidDrawingTitle('Untitled Drawing')).toBe(false);
+    expect(isValidDrawingTitle('  Untitled drawing  ')).toBe(false);
+    expect(isValidDrawingTitle('System Architecture')).toBe(true);
+  });
+
   it('saves an edited shared drawing back to the same drawing ID', async () => {
     const { loadDrawingWithStatus, saveToCloud } = await import('../lib/storage');
     const sharedDoc = {
@@ -304,16 +316,19 @@ describe('editable share UI & routing', () => {
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { DrawingProvider } = await import('../context/DrawingContext');
     const { ShareDialog } = await import('../components/ShareDialog/ShareDialog');
+    const { createNewDrawing } = await import('../lib/storage');
+
+    const namedDoc = createNewDrawing('Calm River');
+    namedDoc.metadata.id = 'calm-river-12';
 
     render(
-      React.createElement(
-        DrawingProvider,
-        null,
-        React.createElement(ShareDialog, {
+      React.createElement(DrawingProvider, {
+        initialDoc: namedDoc,
+        children: React.createElement(ShareDialog, {
           drawingId: 'calm-river-12',
           onClose: () => {},
         }),
-      ),
+      }),
     );
 
     expect(screen.getByText(/\/d\/calm-river-12$/)).toBeInTheDocument();
@@ -322,6 +337,59 @@ describe('editable share UI & routing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Can Edit' }));
     expect(screen.getByText(/\/d\/calm-river-12\?mode=edit$/)).toBeInTheDocument();
+  });
+
+  it('blocks share link and prompts for a drawing name when title is Untitled Drawing', async () => {
+    const React = await import('react');
+    const { render, screen, fireEvent, waitFor } = await import('@testing-library/react');
+    const { DrawingProvider } = await import('../context/DrawingContext');
+    const { ShareDialog } = await import('../components/ShareDialog/ShareDialog');
+    const { createNewDrawing } = await import('../lib/storage');
+
+    const untitledDoc = createNewDrawing('Untitled Drawing');
+    untitledDoc.metadata.id = 'swift-cloud-55';
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        id: 'swift-cloud-55',
+        url: '/d/swift-cloud-55',
+        expiresAt: '2026-12-13T14:00:00.000Z',
+        ttlHours: 48,
+        storage: 'blob',
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      React.createElement(DrawingProvider, {
+        initialDoc: untitledDoc,
+        children: React.createElement(ShareDialog, {
+          drawingId: 'swift-cloud-55',
+          onClose: () => {},
+        }),
+      }),
+    );
+
+    expect(screen.getByText('Name your drawing before sharing')).toBeInTheDocument();
+    expect(screen.queryByText(/\/d\/swift-cloud-55/)).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText('Drawing name');
+    fireEvent.change(input, { target: { value: 'Untitled' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Create Share Link' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Please enter a drawing name/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'System Architecture' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Create Share Link' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/\/d\/swift-cloud-55$/)).toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const savedPayload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(savedPayload.document.metadata.title).toBe('System Architecture');
   });
 
   it('renders Edit Drawing button in view mode and opens editable editor for ?mode=edit', async () => {
