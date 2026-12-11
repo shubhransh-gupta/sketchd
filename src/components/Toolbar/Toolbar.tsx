@@ -1,3 +1,4 @@
+import { useRef, type ChangeEvent } from 'react';
 import {
   MousePointer2,
   Hand,
@@ -12,6 +13,12 @@ import {
 } from 'lucide-react';
 import type { ToolType } from '../../types';
 import { useDrawing } from '../../context/drawing-context-value';
+import {
+  IMAGE_ACCEPT_ATTR,
+  placeImageElement,
+  readFileAsDataUrl,
+  validateImageFile,
+} from '../../lib/imageUpload';
 import { Tooltip } from '../Tooltip/Tooltip';
 import styles from './Toolbar.module.css';
 
@@ -29,12 +36,49 @@ const TOOLS: { tool: ToolType; icon: typeof MousePointer2; label: string; shortc
 ];
 
 export function Toolbar() {
-  const { state, setTool } = useDrawing();
+  const { state, setTool, addElement, addToast } = useDrawing();
   const currentTool = state.document.appState.currentTool;
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const primaryTools = TOOLS.slice(0, 2);
   const shapeTools = TOOLS.slice(2, 9);
   const extraTools = TOOLS.slice(9);
+
+  const handleToolClick = (tool: ToolType) => {
+    if (tool === 'image') {
+      imageInputRef.current?.click();
+      return;
+    }
+    setTool(tool);
+  };
+
+  const handleImageSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      addToast({ type: 'error', title: validation.error, duration: 4000 });
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      const { scrollX, scrollY, zoom } = state.document.appState;
+      const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const viewportH = typeof window !== 'undefined' ? window.innerHeight : 768;
+      const centerPoint = {
+        x: (viewportW / 2 - scrollX) / zoom,
+        y: (viewportH / 2 - scrollY) / zoom,
+      };
+      placeImageElement(dataUrl, centerPoint, addElement, () => {
+        addToast({ type: 'success', title: 'Image added', duration: 2000 });
+      });
+    } catch {
+      addToast({ type: 'error', title: 'Failed to load image.', duration: 4000 });
+    }
+  };
 
   return (
     <nav className={styles.toolbar} aria-label="Drawing tools">
@@ -43,7 +87,7 @@ export function Toolbar() {
           <Tooltip key={tool} content={label} shortcut={shortcut}>
             <button
               className={`${styles.tool} ${currentTool === tool ? styles.active : ''}`}
-              onClick={() => setTool(tool)}
+              onClick={() => handleToolClick(tool)}
               aria-label={label}
               aria-pressed={currentTool === tool}
             >
@@ -60,7 +104,7 @@ export function Toolbar() {
           <Tooltip key={tool} content={label} shortcut={shortcut}>
             <button
               className={`${styles.tool} ${currentTool === tool ? styles.active : ''}`}
-              onClick={() => setTool(tool)}
+              onClick={() => handleToolClick(tool)}
               aria-label={label}
               aria-pressed={currentTool === tool}
             >
@@ -77,7 +121,7 @@ export function Toolbar() {
           <Tooltip key={tool} content={label} shortcut={shortcut}>
             <button
               className={`${styles.tool} ${currentTool === tool ? styles.active : ''}`}
-              onClick={() => setTool(tool)}
+              onClick={() => handleToolClick(tool)}
               aria-label={label}
               aria-pressed={currentTool === tool}
             >
@@ -86,6 +130,17 @@ export function Toolbar() {
           </Tooltip>
         ))}
       </div>
+
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept={IMAGE_ACCEPT_ATTR}
+        onChange={handleImageSelect}
+        style={{ display: 'none' }}
+        data-testid="toolbar-image-input"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
     </nav>
   );
 }

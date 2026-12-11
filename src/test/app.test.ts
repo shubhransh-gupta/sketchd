@@ -660,3 +660,100 @@ describe('theme defaults', () => {
     expect(localStorage.getItem('sketchd:theme')).toBe('light');
   });
 });
+
+describe('image upload & validation', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      clear: () => {
+        store.clear();
+      },
+    });
+  });
+
+  afterEach(async () => {
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('validates allowed image formats and 200 KB size limit', async () => {
+    const {
+      validateImageFile,
+      MAX_IMAGE_SIZE_BYTES,
+      INVALID_IMAGE_FORMAT_MESSAGE,
+      IMAGE_TOO_LARGE_MESSAGE,
+    } = await import('../lib/imageUpload');
+
+    expect(MAX_IMAGE_SIZE_BYTES).toBe(204800);
+
+    // Accepted formats <= 200 KB
+    expect(validateImageFile({ name: 'diagram.png', type: 'image/png', size: 1024 })).toEqual({
+      valid: true,
+    });
+    expect(validateImageFile({ name: 'photo.jpg', type: 'image/jpeg', size: 204800 })).toEqual({
+      valid: true,
+    });
+    expect(validateImageFile({ name: 'photo.jpeg', type: 'image/jpeg', size: 50000 })).toEqual({
+      valid: true,
+    });
+    expect(validateImageFile({ name: 'anim.gif', type: 'image/gif', size: 150000 })).toEqual({
+      valid: true,
+    });
+
+    // Reject videos & unsupported formats
+    expect(validateImageFile({ name: 'clip.mp4', type: 'video/mp4', size: 1024 })).toEqual({
+      valid: false,
+      error: INVALID_IMAGE_FORMAT_MESSAGE,
+    });
+    expect(validateImageFile({ name: 'vector.svg', type: 'image/svg+xml', size: 1024 })).toEqual({
+      valid: false,
+      error: INVALID_IMAGE_FORMAT_MESSAGE,
+    });
+    expect(validateImageFile({ name: 'pic.webp', type: 'image/webp', size: 1024 })).toEqual({
+      valid: false,
+      error: INVALID_IMAGE_FORMAT_MESSAGE,
+    });
+    expect(validateImageFile({ name: 'doc.pdf', type: 'application/pdf', size: 1024 })).toEqual({
+      valid: false,
+      error: INVALID_IMAGE_FORMAT_MESSAGE,
+    });
+
+    // Reject > 200 KB
+    expect(validateImageFile({ name: 'huge.png', type: 'image/png', size: 204801 })).toEqual({
+      valid: false,
+      error: IMAGE_TOO_LARGE_MESSAGE,
+    });
+  });
+
+  it('opens Finder file picker with strict accept attribute when Image tool is clicked', async () => {
+    const React = await import('react');
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    const { DrawingProvider } = await import('../context/DrawingContext');
+    const { Toolbar } = await import('../components/Toolbar/Toolbar');
+
+    render(
+      React.createElement(DrawingProvider, {
+        children: React.createElement(Toolbar),
+      }),
+    );
+
+    const fileInput = screen.getByTestId('toolbar-image-input') as HTMLInputElement;
+    expect(fileInput).toHaveAttribute(
+      'accept',
+      '.png,.jpg,.jpeg,.gif,image/png,image/jpeg,image/gif',
+    );
+
+    const clickSpy = vi.spyOn(fileInput, 'click');
+    fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+});

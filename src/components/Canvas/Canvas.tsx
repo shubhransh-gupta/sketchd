@@ -12,6 +12,12 @@ import {
   getDefaultStrokeColor,
 } from '../../lib/canvas';
 import { subscribeImageLoads, preloadImages } from '../../lib/imageCache';
+import {
+  IMAGE_ACCEPT_ATTR,
+  placeImageElement,
+  readFileAsDataUrl,
+  validateImageFile,
+} from '../../lib/imageUpload';
 import { EmptyState } from '../EmptyState/EmptyState';
 import { ContextMenu } from '../ContextMenu/ContextMenu';
 import styles from './Canvas.module.css';
@@ -53,6 +59,7 @@ export function Canvas({ readOnly = false }: { readOnly?: boolean }) {
     deleteSelected,
     duplicateSelected,
     deleteElements,
+    addToast,
   } = useDrawing();
 
   const { elements, appState } = state.document;
@@ -279,38 +286,25 @@ export function Canvas({ readOnly = false }: { readOnly?: boolean }) {
     textValueRef.current = '';
   };
 
-  const placeImage = (dataUrl: string, point: Point) => {
-    const img = new Image();
-    img.onload = () => {
-      const maxSize = 480;
-      let w = img.naturalWidth;
-      let h = img.naturalHeight;
-      if (w > maxSize || h > maxSize) {
-        const scale = maxSize / Math.max(w, h);
-        w = Math.round(w * scale);
-        h = Math.round(h * scale);
+  const uploadAndPlaceImage = useCallback(
+    async (file: File, point: Point) => {
+      const validation = validateImageFile(file);
+      if (!validation.valid) {
+        addToast({ type: 'error', title: validation.error, duration: 4000 });
+        return;
       }
-      addElement({
-        id: generateElementId(),
-        type: 'image',
-        x: point.x,
-        y: point.y,
-        width: w,
-        height: h,
-        angle: 0,
-        dataUrl,
-        strokeColor: 'transparent',
-        backgroundColor: 'transparent',
-        fillStyle: 'solid',
-        strokeWidth: 0,
-        roughness: 0,
-        opacity: 1,
-        locked: false,
-      });
-      bumpRender((n) => n + 1);
-    };
-    img.src = dataUrl;
-  };
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        placeImageElement(dataUrl, point, addElement, () => {
+          bumpRender((n) => n + 1);
+          addToast({ type: 'success', title: 'Image added', duration: 2000 });
+        });
+      } catch {
+        addToast({ type: 'error', title: 'Failed to load image.', duration: 4000 });
+      }
+    },
+    [addElement, addToast],
+  );
 
   const handleImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -319,15 +313,48 @@ export function Canvas({ readOnly = false }: { readOnly?: boolean }) {
     pendingImagePoint.current = null;
 
     if (!file || !point) return;
-    if (!file.type.startsWith('image/')) return;
+    void uploadAndPlaceImage(file, point);
+  };
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        placeImage(reader.result, point);
+  useEffect(() => {
+    if (readOnly) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      if (textInput) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.kind === 'file') {
+          const file = item.getAsFile();
+          if (!file) continue;
+          e.preventDefault();
+          const container = containerRef.current;
+          const rect = container?.getBoundingClientRect();
+          const centerX = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+          const centerY = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+          const point = getCanvasPoint(centerX, centerY);
+          void uploadAndPlaceImage(file, point);
+          break;
+        }
       }
     };
-    reader.readAsDataURL(file);
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [readOnly, textInput, uploadAndPlaceImage]);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (readOnly) return;
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    if (readOnly) return;
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    e.preventDefault();
+    const point = getCanvasPoint(e.clientX, e.clientY);
+    void uploadAndPlaceImage(file, point);
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -476,7 +503,12 @@ export function Canvas({ readOnly = false }: { readOnly?: boolean }) {
   const textFontSize = 20 * appState.zoom;
 
   return (
-    <div ref={containerRef} className={`${styles.container} ${cursorClass}`}>
+    <div
+      ref={containerRef}
+      className={`${styles.container} ${cursorClass}`}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
       <canvas
         ref={canvasRef}
         className={styles.canvas}
@@ -491,7 +523,7 @@ export function Canvas({ readOnly = false }: { readOnly?: boolean }) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+        accept={IMAGE_ACCEPT_ATTR}
         className={styles.hiddenInput}
         onChange={handleImageFile}
         aria-hidden="true"
