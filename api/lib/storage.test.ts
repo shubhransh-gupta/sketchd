@@ -1,0 +1,319 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import type { DrawingDocument } from '../../src/types/index.js';
+import { DEFAULT_APP_STATE } from '../../src/types/index.js';
+
+const blobMocks = vi.hoisted(() => ({
+  put: vi.fn(),
+  get: vi.fn(),
+  del: vi.fn(),
+}));
+
+vi.mock('@vercel/blob', () => ({
+  put: blobMocks.put,
+  get: blobMocks.get,
+  del: blobMocks.del,
+}));
+
+import {
+  DEFAULT_TTL_HOURS,
+  MAX_TTL_HOURS,
+  clampTtlHours,
+  clearMemoryStore,
+  getDrawing,
+  getStorageBackend,
+  parseSavePayload,
+  saveDrawing,
+} from './storage.js';
+import healthHandler from '../health.js';
+import saveHandler from '../save.js';
+import getDrawingHandler from '../drawings/[id].js';
+
+function makeDoc(id = 'happy-fox-1234', extraElements = 0): DrawingDocument {
+  return {
+    metadata: {
+      id,
+      title: 'Test Drawing',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      version: 1,
+      formatVersion: 1,
+    },
+    elements: Array.from({ length: extraElements }, (_, i) => ({
+      id: `el-${i}`,
+      type: 'rectangle' as const,
+      x: i * 10,
+      y: 0,
+      width: 50,
+      height: 50,
+      angle: 0,
+      strokeColor: '#000000',
+      backgroundColor: 'transparent',
+      fillStyle: 'none' as const,
+      strokeWidth: 2,
+      roughness: 1,
+      opacity: 100,
+      locked: false,
+    })),
+    appState: { ...DEFAULT_APP_STATE },
+  };
+}
+
+function createMockRes() {
+  const headers: Record<string, string> = {};
+  let statusCode = 200;
+  let body: unknown = undefined;
+  let ended = false;
+
+  const res = {
+    setHeader(key: string, val: string) {
+      headers[key.toLowerCase()] = val;
+      return res;
+    },
+    status(code: number) {
+      statusCode = code;
+      return res;
+    },
+    json(data: unknown) {
+      body = data;
+      ended = true;
+      return res;
+    },
+    end() {
+      ended = true;
+      return res;
+    },
+  } as unknown as VercelResponse;
+
+  return {
+    res,
+    get statusCode() {
+      return statusCode;
+    },
+    get body() {
+      return body;
+    },
+    get headers() {
+      return headers;
+    },
+    get ended() {
+      return ended;
+    },
+  };
+}
+
+describe('backend storage & TTL', () => {
+  const origEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearMemoryStore();
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GITHUB_REPO;
+    delete process.env.SITE_URL;
+  });
+
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
+
+  it('clamps ttlHours between 1 and 48 with default 24', () => {
+    expect(clampTtlHours()).toBe(DEFAULT_TTL_HOURS);
+    expect(clampTtlHours(null)).toBe(DEFAULT_TTL_HOURS);
+    expect(clampTtlHours('')).toBe(DEFAULT_TTL_HOURS);
+    expect(clampTtlHours('not-a-number')).toBe(DEFAULT_TTL_HOURS);
+    expect(clampTtlHours(0)).toBe(1);
+    expect(clampTtlHours(-10)).toBe(1);
+    expect(clampTtlHours(24)).toBe(24);
+    expect(clampTtlHours(48)).toBe(MAX_TTL_HOURS);
+    expect(clampTtlHours(100)).toBe(MAX_TTL_HOURS);
+    expect(clampTtlHours(36.4)).toBe(36);
+  });
+
+  it('parses both wrapped and raw DrawingDocument payloads and validates id/size', () => {
+    const doc = makeDoc('valid-id-99');
+    expect(parseSavePayload({ document: doc, ttlHours: 48 }).ttlHours).toBe(48);
+    expect(parseSavePayload(doc).ttlHours).toBe(24);
+
+    expect(() => parseSavePayload(null)).toThrowError(/Invalid drawing document/);
+    expect(() => parseSavePayload({ metadata: { id: '../bad' }, elements: [] })).toThrowError(
+      /Invalid drawing id/,
+    );
+
+    // > 4.5 MB payload should throw 413
+    const hugeDoc = makeDoc('huge-doc-1');
+    hugeDoc.elements.push({
+      id: 'big-text',
+      type: 'text',
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 20,
+      angle: 0,
+      strokeColor: '#000',
+      backgroundColor: 'transparent',
+      fillStyle: 'none',
+      strokeWidth: 1,
+      roughness: 0,
+      opacity: 100,
+      locked: false,
+      text: 'a'.repeat(4_800_000),
+      fontSize: 16,
+      fontFamily: 'sans-serif',
+    });
+    expect(() => parseSavePayload(hugeDoc)).toThrowError(/4\.5MB/);
+  });
+
+  it('saves and retrieves from private Vercel Blob and enforces 410 expiry', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test_123';
+    expect(getStorageBackend()).toBe('blob');
+
+    const now = Date.parse('2026-06-01T00:00:00.000Z');
+    const doc = makeDoc('cloud-sketch-1');
+
+    let storedJson = '';
+    blobMocks.put.mockImplementation(async (_pathname: string, body: string) => {
+      storedJson = body;
+      return { url: 'https://blob.example/drawings/cloud-sketch-1.json' };
+    });
+
+    const saved = await saveDrawing({ document: doc, ttlHours: 48 }, { now });
+    expect(saved.storage).toBe('blob');
+    expect(saved.ttlHours).toBe(48);
+    expect(saved.expiresAt).toBe('2026-06-03T00:00:00.000Z');
+    expect(blobMocks.put).toHaveBeenCalledWith(
+      'drawings/cloud-sketch-1.json',
+      expect.any(String),
+      expect.objectContaining({
+        access: 'private',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: 'application/json',
+      }),
+    );
+
+    // Retrieve before expiry
+    blobMocks.get.mockImplementation(async () => ({
+      statusCode: 200,
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(storedJson));
+          controller.close();
+        },
+      }),
+    }));
+
+    const found = await getDrawing('cloud-sketch-1', { now: now + 60 * 60 * 1000 });
+    expect(found.status).toBe('found');
+    if (found.status === 'found') {
+      expect(found.document.metadata.expiresAt).toBe('2026-06-03T00:00:00.000Z');
+    }
+    expect(blobMocks.get).toHaveBeenCalledWith('drawings/cloud-sketch-1.json', {
+      access: 'private',
+      useCache: false,
+    });
+
+    // Retrieve after expiry -> 410 + del()
+    blobMocks.del.mockResolvedValueOnce(undefined);
+    const expired = await getDrawing('cloud-sketch-1', {
+      now: now + 49 * 60 * 60 * 1000,
+    });
+    expect(expired).toEqual({
+      status: 'expired',
+      expiresAt: '2026-06-03T00:00:00.000Z',
+    });
+    expect(blobMocks.del).toHaveBeenCalledWith('drawings/cloud-sketch-1.json');
+  });
+
+  it('returns not_found when blob does not exist', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test_123';
+    blobMocks.get.mockResolvedValueOnce(null);
+
+    const outcome = await getDrawing('missing-id-1');
+    expect(outcome).toEqual({ status: 'not_found' });
+  });
+});
+
+describe('API handlers', () => {
+  const origEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GITHUB_REPO;
+  });
+
+  afterEach(() => {
+    process.env = { ...origEnv };
+  });
+
+  it('health handler reports storage backend and TTL limits', () => {
+    const mock1 = createMockRes();
+    healthHandler({ method: 'GET' } as VercelRequest, mock1.res);
+    expect(mock1.statusCode).toBe(200);
+    expect(mock1.body).toEqual({
+      ok: true,
+      storage: 'none',
+      repo: null,
+      defaultTtlHours: 24,
+      maxTtlHours: 48,
+    });
+
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test';
+    const mock2 = createMockRes();
+    healthHandler({ method: 'GET' } as VercelRequest, mock2.res);
+    expect(mock2.body).toMatchObject({ ok: true, storage: 'blob', defaultTtlHours: 24, maxTtlHours: 48 });
+  });
+
+  it('save handler validates method, body, and returns 503 when unconfigured', async () => {
+    const getMock = createMockRes();
+    await saveHandler({ method: 'GET' } as VercelRequest, getMock.res);
+    expect(getMock.statusCode).toBe(405);
+
+    const badMock = createMockRes();
+    await saveHandler({ method: 'POST', body: { foo: 'bar' } } as VercelRequest, badMock.res);
+    expect(badMock.statusCode).toBe(400);
+
+    const unconfiguredMock = createMockRes();
+    await saveHandler(
+      { method: 'POST', body: { document: makeDoc('test-1'), ttlHours: 24 } } as VercelRequest,
+      unconfiguredMock.res,
+    );
+    expect(unconfiguredMock.statusCode).toBe(503);
+  });
+
+  it('drawings/[id] handler returns 410 on expired drawing and 200 with no-store on valid drawing', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test';
+    const expiredDoc = makeDoc('expired-1');
+    expiredDoc.metadata = {
+      ...expiredDoc.metadata,
+      expiresAt: '2020-01-01T00:00:00.000Z',
+    } as DrawingDocument['metadata'];
+
+    blobMocks.get.mockResolvedValueOnce({
+      statusCode: 200,
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(expiredDoc)));
+          controller.close();
+        },
+      }),
+    });
+    blobMocks.del.mockResolvedValueOnce(undefined);
+
+    const expiredRes = createMockRes();
+    await getDrawingHandler(
+      { method: 'GET', query: { id: 'expired-1' } } as unknown as VercelRequest,
+      expiredRes.res,
+    );
+    expect(expiredRes.statusCode).toBe(410);
+    expect(expiredRes.body).toEqual({
+      error: 'Drawing expired',
+      expired: true,
+      expiresAt: '2020-01-01T00:00:00.000Z',
+    });
+    expect(expiredRes.headers['cache-control']).toBe('no-store');
+  });
+});

@@ -1,13 +1,21 @@
-import type { DrawingDocument, DrawingMetadata } from '../types';
-import { FORMAT_VERSION } from '../types';
+import type {
+  DrawingDocument,
+  DrawingMetadata,
+  RetentionHours,
+  SaveResult,
+} from '../types';
+import { DEFAULT_APP_STATE, FORMAT_VERSION } from '../types';
 import { generateDrawingId, getShareUrl } from './id';
+
+export type { SaveResult };
+
+export type LoadDrawingResult =
+  | { status: 'ok'; document: DrawingDocument }
+  | { status: 'expired'; expiresAt?: string }
+  | { status: 'not_found' };
 
 const STORAGE_PREFIX = 'sketchd:';
 const DRAWINGS_INDEX_KEY = `${STORAGE_PREFIX}index`;
-
-export type SaveResult =
-  | { source: 'github'; id: string; url: string }
-  | { source: 'local'; id: string; url: string; warning?: string };
 
 function getDrawingKey(id: string): string {
   return `${STORAGE_PREFIX}drawing:${id}`;
@@ -127,21 +135,38 @@ function loadEndpoint(id: string): string {
   return base ? `${base}${path}` : path;
 }
 
-async function saveToApi(doc: DrawingDocument): Promise<SaveResult | null> {
+function healthEndpoint(): string {
+  const base = apiBase();
+  return base ? `${base}/api/health` : '/api/health';
+}
+
+async function saveToApi(
+  doc: DrawingDocument,
+  ttlHours: RetentionHours = 24,
+): Promise<SaveResult | null> {
   try {
     const response = await fetch(saveEndpoint(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(doc),
+      body: JSON.stringify({ document: doc, ttlHours }),
     });
 
     if (response.ok) {
       const data = await response.json();
-      saveDrawingLocally(doc, false);
+      const updatedDoc: DrawingDocument = data.expiresAt
+        ? {
+            ...doc,
+            metadata: { ...doc.metadata, expiresAt: data.expiresAt },
+          }
+        : doc;
+      saveDrawingLocally(updatedDoc, false);
       return {
-        source: 'github',
+        source: 'cloud',
         id: data.id ?? doc.metadata.id,
         url: data.url ?? getShareUrl(doc.metadata.id),
+        expiresAt: data.expiresAt,
+        ttlHours: data.ttlHours ?? ttlHours,
+        storage: data.storage,
       };
     }
 
@@ -153,9 +178,12 @@ async function saveToApi(doc: DrawingDocument): Promise<SaveResult | null> {
   return null;
 }
 
-export async function saveToGitHub(doc: DrawingDocument): Promise<SaveResult> {
+export async function saveToCloud(
+  doc: DrawingDocument,
+  ttlHours: RetentionHours = 24,
+): Promise<SaveResult> {
   const url = getShareUrl(doc.metadata.id);
-  const apiResult = await saveToApi(doc);
+  const apiResult = await saveToApi(doc, ttlHours);
 
   if (apiResult) return apiResult;
 
@@ -164,50 +192,65 @@ export async function saveToGitHub(doc: DrawingDocument): Promise<SaveResult> {
     id: doc.metadata.id,
     url,
     warning:
-      'Saved locally only. Cloud save API is not reachable — check docs/DEPLOYMENT.md to enable GitHub persistence.',
+      'Saved locally only. Cloud save is currently unavailable — download .sketchd.json to move across devices.',
   };
+}
+
+export const saveToGitHub = saveToCloud;
+
+export async function loadDrawingWithStatus(
+  id: string,
+  options: { preferRemote?: boolean } = {},
+): Promise<LoadDrawingResult> {
+  const { preferRemote = false } = options;
+
+  if (!preferRemote) {
+    const local = loadDrawingLocally(id);
+    if (local) return { status: 'ok', document: local };
+  }
+
+  // 1. Cloud / API load endpoint
+  try {
+    const response = await fetch(loadEndpoint(id), { cache: 'no-store' });
+    if (response.ok) {
+      const doc = (await response.json()) as DrawingDocument;
+      saveDrawingLocally(doc, false);
+      return { status: 'ok', document: doc };
+    }
+    if (response.status === 410) {
+      const data = await response.json().catch(() => ({}));
+      return { status: 'expired', expiresAt: data?.expiresAt };
+    }
+  } catch {
+    // fall through
+  }
+
+  // 2. Raw GitHub JSON (legacy public CDN fallback)
+  try {
+    const doc = await loadFromRawGitHub(id);
+    if (doc) {
+      saveDrawingLocally(doc, false);
+      return { status: 'ok', document: doc };
+    }
+  } catch {
+    // fall through
+  }
+
+  // 3. Local fallback (for same-device reopen when cloud is unavailable)
+  if (preferRemote) {
+    const local = loadDrawingLocally(id);
+    if (local) return { status: 'ok', document: local };
+  }
+
+  return { status: 'not_found' };
 }
 
 export async function loadFromGitHub(
   id: string,
   options: { preferRemote?: boolean } = {},
 ): Promise<DrawingDocument | null> {
-  const { preferRemote = false } = options;
-
-  if (!preferRemote) {
-    const local = loadDrawingLocally(id);
-    if (local) return local;
-  }
-
-  // 1. Save API / load API
-  try {
-    const response = await fetch(loadEndpoint(id));
-    if (response.ok) {
-      const doc = (await response.json()) as DrawingDocument;
-      saveDrawingLocally(doc, false);
-      return doc;
-    }
-  } catch {
-    // fall through
-  }
-
-  // 2. Raw GitHub JSON (public CDN — works once file is in sketchd-drawings)
-  try {
-    const doc = await loadFromRawGitHub(id);
-    if (doc) {
-      saveDrawingLocally(doc, false);
-      return doc;
-    }
-  } catch {
-    // fall through
-  }
-
-  // 3. Local fallback (esp. for editor reopening same drawing)
-  if (preferRemote) {
-    return loadDrawingLocally(id);
-  }
-
-  return null;
+  const result = await loadDrawingWithStatus(id, options);
+  return result.status === 'ok' ? result.document : null;
 }
 
 export function saveTitleLocally(id: string, title: string): void {
@@ -238,12 +281,89 @@ export function loadPendingDocument(): DrawingDocument | null {
 }
 
 export async function checkSaveApiHealth(): Promise<boolean> {
-  const base = apiBase();
-  if (!base) return false;
   try {
-    const res = await fetch(`${base}/api/health`);
-    return res.ok;
+    const res = await fetch(healthEndpoint(), { cache: 'no-store' });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    if (data && data.storage === 'none') return false;
+    return true;
   } catch {
     return false;
   }
+}
+
+export function exportDrawingJson(doc: DrawingDocument): void {
+  const safeName =
+    doc.metadata.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || doc.metadata.id;
+  const blob = new Blob([JSON.stringify(doc, null, 2)], {
+    type: 'application/json',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeName}.sketchd.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function parseImportedDrawing(raw: string): DrawingDocument {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid JSON file.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Invalid drawing file format.');
+  }
+
+  const record = parsed as Record<string, unknown>;
+  if (!Array.isArray(record.elements)) {
+    throw new Error('Drawing file is missing elements.');
+  }
+
+  const rawMeta =
+    record.metadata && typeof record.metadata === 'object'
+      ? (record.metadata as Record<string, unknown>)
+      : null;
+  if (!rawMeta) {
+    throw new Error('Drawing file is missing metadata.');
+  }
+
+  const now = new Date().toISOString();
+  const title =
+    typeof rawMeta.title === 'string' && rawMeta.title.trim()
+      ? rawMeta.title.trim()
+      : 'Imported drawing';
+
+  const rawAppState =
+    record.appState && typeof record.appState === 'object'
+      ? (record.appState as Partial<DrawingDocument['appState']>)
+      : {};
+
+  return {
+    metadata: {
+      id: generateDrawingId(),
+      title,
+      createdAt: typeof rawMeta.createdAt === 'string' ? rawMeta.createdAt : now,
+      updatedAt: now,
+      version: 1,
+      formatVersion:
+        typeof rawMeta.formatVersion === 'number'
+          ? rawMeta.formatVersion
+          : FORMAT_VERSION,
+    },
+    elements: JSON.parse(JSON.stringify(record.elements)),
+    appState: {
+      ...DEFAULT_APP_STATE,
+      ...rawAppState,
+      selectedElementIds: [],
+    },
+  };
 }

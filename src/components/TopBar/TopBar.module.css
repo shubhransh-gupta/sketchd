@@ -133,6 +133,34 @@
   border-color: var(--border-strong);
 }
 
+.hiddenInput {
+  display: none;
+}
+
+.iconActionButton {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-solid);
+  color: var(--text-secondary);
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.iconActionButton:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.actionLabel {
+  display: inline;
+}
+
 .clearButton {
   display: flex;
   align-items: center;
@@ -181,7 +209,8 @@
     display: none;
   }
 
-  .clearLabel {
+  .clearLabel,
+  .actionLabel {
     display: none;
   }
 }

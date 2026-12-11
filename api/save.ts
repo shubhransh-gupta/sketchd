@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { DrawingDocument } from '../../src/types/index.js';
-import { saveDrawingToGitHub } from '../lib/github';
+import { HttpError, saveDrawing } from './lib/storage.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -16,19 +15,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const doc = req.body as DrawingDocument;
-
-    if (!doc?.metadata?.id || !Array.isArray(doc.elements)) {
-      return res.status(400).json({ error: 'Invalid drawing document' });
+    let body: unknown = req.body;
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        return res.status(400).json({ error: 'Invalid JSON body' });
+      }
     }
 
-    const result = await saveDrawingToGitHub(doc);
-    return res.status(200).json({
-      success: true,
-      id: result.id,
-      url: result.url,
-    });
+    const result = await saveDrawing(body);
+    return res.status(200).json(result);
   } catch (error) {
+    if (error instanceof HttpError) {
+      return res.status(error.statusCode).json(error.body);
+    }
     const message = error instanceof Error ? error.message : 'Save failed';
     console.error('[api/save]', message);
     return res.status(503).json({ error: message });

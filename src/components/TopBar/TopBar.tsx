@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Loader2, AlertCircle, Trash2 } from 'lucide-react';
+import { Check, Loader2, AlertCircle, Trash2, Download, Upload } from 'lucide-react';
 import { useDrawing } from '../../context/drawing-context-value';
+import { exportDrawingJson, parseImportedDrawing } from '../../lib/storage';
 import { Logo } from '../Logo/Logo';
 import { ThemeSwitcher } from '../ThemeSwitcher/ThemeSwitcher';
 import { ShareDialog } from '../ShareDialog/ShareDialog';
@@ -9,13 +10,14 @@ import { ClearAllDialog } from '../ClearAllDialog/ClearAllDialog';
 import styles from './TopBar.module.css';
 
 export function TopBar({ readOnly = false }: { readOnly?: boolean }) {
-  const { state, setTitle, save, clearAll, addToast } = useDrawing();
+  const { state, setTitle, save, clearAll, loadDocument, addToast } = useDrawing();
   const { metadata } = state.document;
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleValue, setTitleValue] = useState(metadata.title);
   const [showShare, setShowShare] = useState(false);
   const [showClearAll, setShowClearAll] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setTitleValue(metadata.title);
@@ -29,8 +31,39 @@ export function TopBar({ readOnly = false }: { readOnly?: boolean }) {
   }, [editingTitle]);
 
   const handleShare = async () => {
-    await save();
+    if (!readOnly) {
+      await save();
+    }
     setShowShare(true);
+  };
+
+  const handleExport = () => {
+    exportDrawingJson(state.document);
+    addToast({ type: 'success', title: 'Downloaded .sketchd.json', duration: 2500 });
+  };
+
+  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const imported = parseImportedDrawing(text);
+      loadDocument(imported);
+      addToast({
+        type: 'success',
+        title: 'Drawing imported',
+        description: `Loaded "${imported.metadata.title}".`,
+        duration: 3000,
+      });
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Import failed',
+        description: err instanceof Error ? err.message : 'Invalid .sketchd.json file.',
+        duration: 4000,
+      });
+    }
   };
 
   const handleTitleSubmit = () => {
@@ -122,12 +155,43 @@ export function TopBar({ readOnly = false }: { readOnly?: boolean }) {
           {!readOnly && (
             <button
               className={`${styles.saveButton} ${state.saveStatus === 'saved' ? styles.saved : ''} ${state.saveStatus === 'error' ? styles.error : ''}`}
-              onClick={save}
+              onClick={() => save()}
               disabled={state.saveStatus === 'saving'}
               aria-label={state.saveStatus === 'error' ? 'Retry save' : 'Save drawing'}
             >
               {saveLabel()}
             </button>
+          )}
+
+          {!readOnly && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.sketchd.json,application/json"
+                onChange={handleImportFile}
+                className={styles.hiddenInput}
+                aria-label="Import .sketchd.json file"
+              />
+              <button
+                className={styles.iconActionButton}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Import .sketchd.json"
+                title="Import .sketchd.json"
+              >
+                <Upload size={15} aria-hidden="true" />
+                <span className={styles.actionLabel}>Import</span>
+              </button>
+              <button
+                className={styles.iconActionButton}
+                onClick={handleExport}
+                aria-label="Download .sketchd.json"
+                title="Download .sketchd.json"
+              >
+                <Download size={15} aria-hidden="true" />
+                <span className={styles.actionLabel}>Export</span>
+              </button>
+            </>
           )}
 
           {!readOnly && (
@@ -159,6 +223,7 @@ export function TopBar({ readOnly = false }: { readOnly?: boolean }) {
       {showShare && (
         <ShareDialog
           drawingId={metadata.id}
+          readOnly={readOnly}
           onClose={() => setShowShare(false)}
         />
       )}

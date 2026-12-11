@@ -6,15 +6,21 @@ import type {
   ToolType,
   SaveStatus,
   ToastMessage,
+  RetentionHours,
+  SaveResult,
 } from '../types';
 import { generateElementId } from '../lib/canvas';
 import {
   createNewDrawing,
   saveDrawingLocally,
-  saveToGitHub,
+  saveToCloud,
   setCurrentDrawingId,
 } from '../lib/storage';
-import { DrawingContext, type DrawingContextValue } from './drawing-context-value';
+import {
+  DrawingContext,
+  type DrawingContextValue,
+  type DrawingState,
+} from './drawing-context-value';
 
 type DrawingAction =
   | { type: 'SET_TOOL'; tool: ToolType }
@@ -24,6 +30,8 @@ type DrawingAction =
   | { type: 'SELECT_ELEMENTS'; ids: string[] }
   | { type: 'SET_APP_STATE'; state: Partial<AppState> }
   | { type: 'SET_TITLE'; title: string }
+  | { type: 'SET_TTL_HOURS'; ttlHours: RetentionHours }
+  | { type: 'SET_LAST_SAVE_RESULT'; result: SaveResult | null; expiresAt?: string }
   | { type: 'UNDO' }
   | { type: 'REDO' }
   | { type: 'LOAD_DOCUMENT'; doc: DrawingDocument }
@@ -37,19 +45,6 @@ type DrawingAction =
   | { type: 'SET_DEVELOPER_MODE'; value: boolean }
   | { type: 'ADD_TOAST'; toast: ToastMessage }
   | { type: 'REMOVE_TOAST'; id: string };
-
-interface DrawingState {
-  document: DrawingDocument;
-  saveStatus: SaveStatus;
-  isDirty: boolean;
-  history: DrawingElement[][];
-  historyIndex: number;
-  toasts: ToastMessage[];
-  hasInteracted: boolean;
-  isFirstSave: boolean;
-  isOnline: boolean;
-  developerMode: boolean;
-}
 
 const MAX_HISTORY = 50;
 
@@ -67,6 +62,8 @@ function createInitialState(doc?: DrawingDocument): DrawingState {
     isFirstSave: true,
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     developerMode: false,
+    ttlHours: 24,
+    lastSaveResult: null,
   };
 }
 
@@ -156,6 +153,21 @@ function drawingReducer(state: DrawingState, action: DrawingAction): DrawingStat
           metadata: { ...state.document.metadata, title: action.title },
         },
         isDirty: true,
+      };
+
+    case 'SET_TTL_HOURS':
+      return { ...state, ttlHours: action.ttlHours };
+
+    case 'SET_LAST_SAVE_RESULT':
+      return {
+        ...state,
+        lastSaveResult: action.result,
+        document: action.expiresAt
+          ? {
+              ...state.document,
+              metadata: { ...state.document.metadata, expiresAt: action.expiresAt },
+            }
+          : state.document,
       };
 
     case 'UNDO': {
@@ -260,46 +272,58 @@ export function DrawingProvider({
     dispatch({ type: 'REMOVE_TOAST', id });
   }, []);
 
-  const save = useCallback(async () => {
-    dispatch({ type: 'SET_SAVE_STATUS', status: 'saving' });
-    try {
-      saveDrawingLocally(state.document);
-      const result = await saveToGitHub(state.document);
-      dispatch({ type: 'SET_SAVE_STATUS', status: 'saved' });
-      dispatch({ type: 'SET_DIRTY', isDirty: false });
+  const save = useCallback(
+    async (overrideTtlHours?: RetentionHours): Promise<SaveResult | null> => {
+      const ttl = overrideTtlHours ?? state.ttlHours;
+      dispatch({ type: 'SET_SAVE_STATUS', status: 'saving' });
+      try {
+        saveDrawingLocally(state.document);
+        const result = await saveToCloud(state.document, ttl);
+        dispatch({ type: 'SET_SAVE_STATUS', status: 'saved' });
+        dispatch({ type: 'SET_DIRTY', isDirty: false });
+        dispatch({
+          type: 'SET_LAST_SAVE_RESULT',
+          result,
+          expiresAt: result.source === 'cloud' ? result.expiresAt : undefined,
+        });
 
-      if (result.source === 'github') {
-        if (state.isFirstSave) {
-          dispatch({ type: 'SET_FIRST_SAVE', value: false });
-          addToast({
-            type: 'success',
-            title: 'Your drawing is now on GitHub',
-            description: 'Share it with anyone — no account required.',
-            duration: 5000,
-          });
+        if (result.source === 'cloud') {
+          const activeHours = result.ttlHours ?? ttl;
+          if (state.isFirstSave) {
+            dispatch({ type: 'SET_FIRST_SAVE', value: false });
+            addToast({
+              type: 'success',
+              title: `Saved to cloud (${activeHours}h)`,
+              description: 'Share link ready — no account required.',
+              duration: 5000,
+            });
+          } else {
+            addToast({
+              type: 'success',
+              title: `Saved to cloud (${activeHours}h)`,
+              description: 'No account required.',
+              duration: 3000,
+            });
+          }
         } else {
           addToast({
-            type: 'success',
-            title: 'Saved to GitHub',
-            description: 'No account required.',
-            duration: 3000,
+            type: 'warning',
+            title: 'Saved locally only',
+            description: result.warning ?? 'Cloud save unavailable.',
+            duration: 4500,
           });
         }
-      } else {
-        addToast({
-          type: 'warning',
-          title: 'Saved locally',
-          description: result.warning ?? 'GitHub sync unavailable.',
-          duration: 4000,
-        });
-      }
 
-      setTimeout(() => dispatch({ type: 'SET_SAVE_STATUS', status: 'idle' }), 2000);
-    } catch {
-      dispatch({ type: 'SET_SAVE_STATUS', status: 'error' });
-      addToast({ type: 'error', title: "Couldn't save", description: 'Try again', duration: 4000 });
-    }
-  }, [state.document, state.isFirstSave, addToast]);
+        setTimeout(() => dispatch({ type: 'SET_SAVE_STATUS', status: 'idle' }), 2000);
+        return result;
+      } catch {
+        dispatch({ type: 'SET_SAVE_STATUS', status: 'error' });
+        addToast({ type: 'error', title: "Couldn't save", description: 'Try again', duration: 4000 });
+        return null;
+      }
+    },
+    [state.document, state.isFirstSave, state.ttlHours, addToast],
+  );
 
   const value = useMemo<DrawingContextValue>(
     () => ({
@@ -317,6 +341,7 @@ export function DrawingProvider({
       selectElements: (ids) => dispatch({ type: 'SELECT_ELEMENTS', ids }),
       setAppState: (appState) => dispatch({ type: 'SET_APP_STATE', state: appState }),
       setTitle: (title) => dispatch({ type: 'SET_TITLE', title }),
+      setTtlHours: (ttlHours) => dispatch({ type: 'SET_TTL_HOURS', ttlHours }),
       undo: () => dispatch({ type: 'UNDO' }),
       redo: () => dispatch({ type: 'REDO' }),
       save,
