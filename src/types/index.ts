@@ -116,7 +116,7 @@ export interface AppState {
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-export type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark';
 
 export interface ToastMessage {
   id: string;

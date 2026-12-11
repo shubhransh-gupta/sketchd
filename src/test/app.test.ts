@@ -624,12 +624,14 @@ describe('theme defaults', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to light mode when localStorage is empty and toggles to dark when clicked', async () => {
+  it('renders only Light and Dark buttons, defaults to light (even if localStorage has system), and toggles between Light and Dark', async () => {
     const React = await import('react');
     const { render, screen, fireEvent, cleanup } = await import('@testing-library/react');
     cleanup();
     const { ThemeProvider } = await import('../context/ThemeContext');
     const { ThemeSwitcher } = await import('../components/ThemeSwitcher/ThemeSwitcher');
+
+    localStorage.setItem('sketchd:theme', 'system');
 
     render(
       React.createElement(ThemeProvider, {
@@ -637,6 +639,8 @@ describe('theme defaults', () => {
       }),
     );
 
+    expect(screen.queryByRole('button', { name: 'System theme' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(2);
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(screen.getByRole('button', { name: 'Light theme' })).toHaveAttribute(
       'aria-pressed',
@@ -650,5 +654,9 @@ describe('theme defaults', () => {
       'aria-pressed',
       'true',
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Light theme' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('sketchd:theme')).toBe('light');
   });
 });
