@@ -4,7 +4,7 @@
   "framework": "vite",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|robots\\.txt|sitemap\\.xml|google.*\\.html|favicon\\.svg|apple-touch-icon\\.svg|og-image\\.svg|manifest\\.json|assets/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
