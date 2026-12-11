@@ -148,7 +148,7 @@ function healthEndpoint(): string {
 
 async function saveToApi(
   doc: DrawingDocument,
-  ttlHours: RetentionHours = 24,
+  ttlHours: RetentionHours = 48,
 ): Promise<SaveResult | null> {
   try {
     const response = await fetch(saveEndpoint(), {
@@ -186,7 +186,7 @@ async function saveToApi(
 
 export async function saveToCloud(
   doc: DrawingDocument,
-  ttlHours: RetentionHours = 24,
+  ttlHours: RetentionHours = 48,
 ): Promise<SaveResult> {
   const url = getShareUrl(doc.metadata.id);
   const apiResult = await saveToApi(doc, ttlHours);

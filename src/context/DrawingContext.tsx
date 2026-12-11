@@ -65,7 +65,7 @@ function createInitialState(doc?: DrawingDocument, cloudBacked = false): Drawing
     isFirstSave: true,
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
     developerMode: false,
-    ttlHours: 24,
+    ttlHours: 48,
     lastSaveResult: null,
     isCloudBacked: cloudBacked || Boolean(document.metadata.expiresAt),
   };
@@ -423,18 +423,19 @@ export function DrawingProvider({
 
         if (result.source === 'cloud') {
           const activeHours = result.ttlHours ?? ttl;
+          const retentionLabel = activeHours >= 168 ? '7d' : `${activeHours}h`;
           if (state.isFirstSave) {
             dispatch({ type: 'SET_FIRST_SAVE', value: false });
             addToast({
               type: 'success',
-              title: `Saved to cloud (${activeHours}h)`,
+              title: `Saved to cloud (${retentionLabel})`,
               description: 'Share link ready — no account required.',
               duration: 5000,
             });
           } else {
             addToast({
               type: 'success',
-              title: `Saved to cloud (${activeHours}h)`,
+              title: `Saved to cloud (${retentionLabel})`,
               description: 'No account required.',
               duration: 3000,
             });

@@ -17,22 +17,30 @@ import { getShareUrl } from '../lib/id';
 import type { DrawingDocument } from '../types';
 import styles from './ViewerPage.module.css';
 
-function formatExpiry(expiresAt?: string): string | null {
+function formatExpiryBadge(expiresAt?: string): string | null {
   if (!expiresAt) return null;
   const date = new Date(expiresAt);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString(undefined, {
+  const diffMs = date.getTime() - Date.now();
+  const formattedDate = date.toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
+  if (diffMs <= 0) return `Expired (${formattedDate})`;
+  const diffHours = Math.round(diffMs / (60 * 60 * 1000));
+  if (diffHours >= 72) {
+    const diffDays = Math.round(diffHours / 24);
+    return `Expires in ${diffDays}d (${formattedDate})`;
+  }
+  return `Expires in ${Math.max(1, diffHours)}h (${formattedDate})`;
 }
 
 function ViewerContent({ drawingId }: { drawingId: string }) {
   const navigate = useNavigate();
   const { state, addToast } = useDrawing();
-  const formattedExpiry = formatExpiry(state.document.metadata.expiresAt);
+  const formattedExpiry = formatExpiryBadge(state.document.metadata.expiresAt);
 
   const handleCopy = async () => {
     const url = getShareUrl(drawingId);
@@ -70,9 +78,9 @@ function ViewerContent({ drawingId }: { drawingId: string }) {
       <TopBar readOnly />
       <div className={styles.actions}>
         {formattedExpiry && (
-          <span className={styles.expiryBadge} title={`Expires ${formattedExpiry}`}>
+          <span className={styles.expiryBadge} title={formattedExpiry}>
             <Clock size={13} aria-hidden="true" />
-            Expires {formattedExpiry}
+            {formattedExpiry}
           </span>
         )}
         <button className={styles.actionButton} onClick={handleDownload}>
@@ -155,15 +163,15 @@ export function ViewerPage() {
   }
 
   if (expiredInfo.expired) {
-    const expiredAt = formatExpiry(expiredInfo.expiresAt);
+    const expiredAt = formatExpiryBadge(expiredInfo.expiresAt);
     return (
       <div className={styles.expiredState}>
         <div className={styles.expiredCard}>
           <Clock size={32} className={styles.expiredIcon} aria-hidden="true" />
           <h1 className={styles.expiredTitle}>This shared drawing has expired</h1>
           <p className={styles.expiredDescription}>
-            Temporary share links are retained for up to 48 hours without an account.
-            {expiredAt ? ` This link expired on ${expiredAt}.` : ''}
+            Temporary share links are retained for up to 7 days without an account.
+            {expiredAt ? ` ${expiredAt}.` : ''}
           </p>
           <Link to="/" className={`${styles.actionButton} ${styles.primary}`}>
             Create a new drawing
