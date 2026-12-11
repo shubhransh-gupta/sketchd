@@ -518,3 +518,59 @@ describe('API handlers', () => {
     expect(authRes.body).toEqual({ ok: true, scanned: 0, deleted: 0, kept: 0 });
   });
 });
+
+describe('SEO and AI Search / GEO assets', () => {
+  it('validates sitemap.xml, robots.txt, llms.txt, index.html JSON-LD, and vercel.json', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const root = process.cwd();
+
+    const sitemap = readFileSync(resolve(root, 'public/sitemap.xml'), 'utf8');
+    expect(sitemap).toContain('<loc>https://sketchd.vercel.app/</loc>');
+    expect(sitemap).toContain('<lastmod>2026-12-11</lastmod>');
+
+    const robots = readFileSync(resolve(root, 'public/robots.txt'), 'utf8');
+    expect(robots).toContain('Disallow: /api/');
+    expect(robots).toContain('Sitemap: https://sketchd.vercel.app/sitemap.xml');
+    for (const bot of [
+      'OAI-SearchBot',
+      'GPTBot',
+      'ChatGPT-User',
+      'Google-Extended',
+      'PerplexityBot',
+      'ClaudeBot',
+      'Applebot-Extended',
+    ]) {
+      expect(robots).toContain(`User-agent: ${bot}`);
+    }
+
+    const llms = readFileSync(resolve(root, 'public/llms.txt'), 'utf8');
+    expect(llms).toContain('https://sketchd.vercel.app/');
+    expect(llms).toContain('https://github.com/shubhransh-gupta/sketchd');
+    expect(llms).toContain('.sketchd.json');
+
+    const html = readFileSync(resolve(root, 'index.html'), 'utf8');
+    expect(html).not.toContain('save to GitHub');
+    const ldMatch = html.match(
+      /<script type="application\/ld\+json">([\s\S]*?)<\/script>/,
+    );
+    expect(ldMatch).toBeTruthy();
+    const ld = JSON.parse(ldMatch![1]);
+    expect(ld['@type']).toBe('WebApplication');
+    expect(ld.url).toBe('https://sketchd.vercel.app/');
+    expect(ld.dateModified).toBe('2026-12-11');
+    expect(ld.codeRepository).toBe('https://github.com/shubhransh-gupta/sketchd');
+    expect(Array.isArray(ld.featureList)).toBe(true);
+    expect(ld.featureList.length).toBeGreaterThanOrEqual(4);
+
+    const vercelConfig = JSON.parse(readFileSync(resolve(root, 'vercel.json'), 'utf8'));
+    const spaRewrite = vercelConfig.rewrites.find(
+      (r: { destination: string }) => r.destination === '/index.html',
+    );
+    expect(spaRewrite.source).toContain('llms\\.txt');
+    const llmsHeader = vercelConfig.headers.find(
+      (h: { source: string }) => h.source === '/llms.txt',
+    );
+    expect(llmsHeader).toBeTruthy();
+  });
+});
