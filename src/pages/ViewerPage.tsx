@@ -174,7 +174,7 @@ export function ViewerPage() {
   }
 
   return (
-    <DrawingProvider initialDoc={doc ?? undefined}>
+    <DrawingProvider initialDoc={doc ?? undefined} initialCloudBacked>
       <ViewerContent drawingId={id ?? ''} />
     </DrawingProvider>
   );

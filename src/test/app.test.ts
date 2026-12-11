@@ -399,3 +399,113 @@ describe('editable share UI & routing', () => {
     expect(screen.queryByText('View only')).not.toBeInTheDocument();
   });
 });
+
+describe('live save sync', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      clear: () => {
+        store.clear();
+      },
+    });
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('checkDrawingUpdate handles 204 unchanged, 200 updated, and 410 expired', async () => {
+    const { checkDrawingUpdate, createNewDrawing } = await import('../lib/storage');
+    const updatedDoc = createNewDrawing('Synced Title');
+    updatedDoc.metadata.id = 'sync-doc-1';
+    updatedDoc.metadata.updatedAt = '2026-12-11T12:05:00.000Z';
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 204, ok: false })
+      .mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: async () => updatedDoc,
+      })
+      .mockResolvedValueOnce({
+        status: 410,
+        ok: false,
+        json: async () => ({ expiresAt: '2026-12-11T12:10:00.000Z' }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const unchanged = await checkDrawingUpdate('sync-doc-1', '2026-12-11T12:00:00.000Z');
+    expect(unchanged).toEqual({ status: 'unchanged' });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/drawings/sync-doc-1?since=2026-12-11T12%3A00%3A00.000Z',
+      { cache: 'no-store' },
+    );
+
+    const updated = await checkDrawingUpdate('sync-doc-1', '2026-12-11T12:00:00.000Z');
+    expect(updated).toEqual({ status: 'updated', document: updatedDoc });
+
+    const expired = await checkDrawingUpdate('sync-doc-1', '2026-12-11T12:05:00.000Z');
+    expect(expired).toEqual({ status: 'expired', expiresAt: '2026-12-11T12:10:00.000Z' });
+  });
+
+  it('applies remote updates preserving viewport when clean and merging when dirty', async () => {
+    const { applyRemoteDocumentUpdate } = await import('../context/DrawingContext');
+    const { createNewDrawing } = await import('../lib/storage');
+
+    const localEl = {
+      id: 'el-local',
+      type: 'rectangle' as const,
+      x: 10,
+      y: 10,
+      width: 50,
+      height: 50,
+      angle: 0,
+      strokeColor: '#1e1e1e',
+      backgroundColor: 'transparent',
+      fillStyle: 'none' as const,
+      strokeWidth: 2,
+      roughness: 1,
+      opacity: 1,
+      locked: false,
+    };
+
+    const remoteEl = {
+      ...localEl,
+      id: 'el-remote',
+      x: 100,
+    };
+
+    const current = createNewDrawing('Local Title');
+    current.appState = { ...current.appState, zoom: 1.5, scrollX: 120, scrollY: -40 };
+    current.elements = [localEl];
+
+    const remote = createNewDrawing('Remote Title');
+    remote.metadata.id = current.metadata.id;
+    remote.metadata.updatedAt = '2026-12-11T13:00:00.000Z';
+    remote.elements = [remoteEl];
+
+    // When clean (!isDirty): replaces elements & title, preserves local viewport appState
+    const cleanApplied = applyRemoteDocumentUpdate(current, remote, false);
+    expect(cleanApplied.metadata.title).toBe('Remote Title');
+    expect(cleanApplied.elements).toEqual([remoteEl]);
+    expect(cleanApplied.appState.zoom).toBe(1.5);
+    expect(cleanApplied.appState.scrollX).toBe(120);
+    expect(cleanApplied.appState.scrollY).toBe(-40);
+
+    // When dirty (isDirty): keeps local elements and merges new remote elements
+    const dirtyMerged = applyRemoteDocumentUpdate(current, remote, true);
+    expect(dirtyMerged.metadata.title).toBe('Local Title');
+    expect(dirtyMerged.metadata.updatedAt).toBe('2026-12-11T13:00:00.000Z');
+    expect(dirtyMerged.elements.map((e) => e.id)).toEqual(['el-local', 'el-remote']);
+  });
+});

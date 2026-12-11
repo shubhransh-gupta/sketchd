@@ -14,6 +14,12 @@ export type LoadDrawingResult =
   | { status: 'expired'; expiresAt?: string }
   | { status: 'not_found' };
 
+export type DrawingUpdateResult =
+  | { status: 'unchanged' }
+  | { status: 'updated'; document: DrawingDocument }
+  | { status: 'expired'; expiresAt?: string }
+  | { status: 'error' };
+
 const STORAGE_PREFIX = 'sketchd:';
 const DRAWINGS_INDEX_KEY = `${STORAGE_PREFIX}index`;
 
@@ -251,6 +257,31 @@ export async function loadFromGitHub(
 ): Promise<DrawingDocument | null> {
   const result = await loadDrawingWithStatus(id, options);
   return result.status === 'ok' ? result.document : null;
+}
+
+export async function checkDrawingUpdate(
+  id: string,
+  sinceUpdatedAt: string,
+): Promise<DrawingUpdateResult> {
+  try {
+    const url = `${loadEndpoint(id)}?since=${encodeURIComponent(sinceUpdatedAt)}`;
+    const response = await fetch(url, { cache: 'no-store' });
+    if (response.status === 204) {
+      return { status: 'unchanged' };
+    }
+    if (response.ok) {
+      const doc = (await response.json()) as DrawingDocument;
+      saveDrawingLocally(doc, false);
+      return { status: 'updated', document: doc };
+    }
+    if (response.status === 410) {
+      const data = await response.json().catch(() => ({}));
+      return { status: 'expired', expiresAt: data?.expiresAt };
+    }
+    return { status: 'error' };
+  } catch {
+    return { status: 'error' };
+  }
 }
 
 export function saveTitleLocally(id: string, title: string): void {

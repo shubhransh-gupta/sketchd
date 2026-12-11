@@ -66,7 +66,7 @@ function EditorWithDoc({ drawingId }: { drawingId?: string }) {
         navigate('/404');
         return;
       }
-      loadDocument(result.document);
+      loadDocument(result.document, { cloudBacked: true });
       setLoaded(true);
     });
 

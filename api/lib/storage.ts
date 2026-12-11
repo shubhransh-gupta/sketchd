@@ -156,7 +156,7 @@ export async function saveDrawing(
       addRandomSuffix: false,
       allowOverwrite: true,
       contentType: 'application/json',
-      cacheControlMaxAge: 60,
+      cacheControlMaxAge: 0,
     });
     return {
       success: true,
@@ -203,6 +203,14 @@ function isExpired(expiresAt: string | undefined, now: number): boolean {
   const parsed = Date.parse(expiresAt);
   if (Number.isNaN(parsed)) return false;
   return now > parsed;
+}
+
+export function isUnchangedSince(doc: StoredDrawingDocument, since?: string): boolean {
+  if (!since) return false;
+  const sinceMs = Date.parse(since);
+  const updatedMs = Date.parse(doc.metadata?.updatedAt ?? '');
+  if (Number.isNaN(sinceMs) || Number.isNaN(updatedMs)) return false;
+  return updatedMs <= sinceMs;
 }
 
 export async function getDrawing(

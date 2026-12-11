@@ -23,6 +23,7 @@ export interface DrawingState {
   developerMode: boolean;
   ttlHours: RetentionHours;
   lastSaveResult: SaveResult | null;
+  isCloudBacked: boolean;
 }
 
 export interface DrawingContextValue {
@@ -42,7 +43,7 @@ export interface DrawingContextValue {
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
   removeToast: (id: string) => void;
   duplicateSelected: () => void;
-  loadDocument: (doc: DrawingDocument) => void;
+  loadDocument: (doc: DrawingDocument, options?: { cloudBacked?: boolean }) => void;
   clearAll: () => void;
 }
 
