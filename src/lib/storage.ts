@@ -284,6 +284,14 @@ export async function checkDrawingUpdate(
   }
 }
 
+export function isValidDrawingTitle(title?: string): boolean {
+  if (typeof title !== 'string') return false;
+  const normalized = title.trim().toLowerCase();
+  if (!normalized) return false;
+  if (normalized === 'untitled' || normalized === 'untitled drawing') return false;
+  return true;
+}
+
 export function saveTitleLocally(id: string, title: string): void {
   const doc = loadDrawingLocally(id);
   if (doc) {

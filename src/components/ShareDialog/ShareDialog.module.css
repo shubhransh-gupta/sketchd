@@ -46,6 +46,42 @@
   background: var(--bg-hover);
 }
 
+.description {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-3);
+}
+
+.nameField {
+  margin-bottom: var(--space-3);
+}
+
+.nameInput {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-solid);
+  color: var(--text-primary);
+  font-size: 14px;
+  transition: border-color var(--transition-fast);
+}
+
+.nameInput:focus {
+  outline: none;
+  border-color: var(--brand-primary);
+}
+
+.nameInputError {
+  border-color: var(--save-error);
+}
+
+.errorText {
+  margin-top: var(--space-1);
+  font-size: 12px;
+  color: var(--save-error);
+}
+
 .statusBanner,
 .warningBanner {
   display: flex;

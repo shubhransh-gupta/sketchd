@@ -407,12 +407,23 @@ export function DrawingProvider({
   }, [state.isCloudBacked, state.document.metadata.id, addToast]);
 
   const save = useCallback(
-    async (overrideTtlHours?: RetentionHours): Promise<SaveResult | null> => {
+    async (
+      overrideTtlHours?: RetentionHours,
+      overrideTitle?: string,
+    ): Promise<SaveResult | null> => {
       const ttl = overrideTtlHours ?? state.ttlHours;
+      const docToSave: DrawingDocument =
+        overrideTitle !== undefined
+          ? {
+              ...state.document,
+              metadata: { ...state.document.metadata, title: overrideTitle },
+            }
+          : state.document;
+
       dispatch({ type: 'SET_SAVE_STATUS', status: 'saving' });
       try {
-        saveDrawingLocally(state.document);
-        const result = await saveToCloud(state.document, ttl);
+        saveDrawingLocally(docToSave);
+        const result = await saveToCloud(docToSave, ttl);
         dispatch({ type: 'SET_SAVE_STATUS', status: 'saved' });
         dispatch({ type: 'SET_DIRTY', isDirty: false });
         dispatch({
