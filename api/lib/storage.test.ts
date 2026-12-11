@@ -380,4 +380,63 @@ describe('API handlers', () => {
     });
     expect(expiredRes.headers['cache-control']).toBe('no-store');
   });
+
+  it('drawings/[id] handler returns 204 when unchanged since ?since= and 200 when newer', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test';
+    const doc = makeDoc('sync-1', 1);
+    doc.metadata = {
+      ...doc.metadata,
+      updatedAt: '2026-06-01T12:00:00.000Z',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+    } as DrawingDocument['metadata'];
+
+    const mockStream = () => ({
+      statusCode: 200,
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(doc)));
+          controller.close();
+        },
+      }),
+    });
+
+    // Unchanged (same timestamp) -> 204
+    blobMocks.get.mockResolvedValueOnce(mockStream());
+    const unchangedRes = createMockRes();
+    await getDrawingHandler(
+      {
+        method: 'GET',
+        query: { id: 'sync-1', since: '2026-06-01T12:00:00.000Z' },
+      } as unknown as VercelRequest,
+      unchangedRes.res,
+    );
+    expect(unchangedRes.statusCode).toBe(204);
+    expect(unchangedRes.body).toBeUndefined();
+    expect(unchangedRes.headers['cache-control']).toBe('no-store');
+
+    // Newer remote update -> 200 with full document
+    blobMocks.get.mockResolvedValueOnce(mockStream());
+    const updatedRes = createMockRes();
+    await getDrawingHandler(
+      {
+        method: 'GET',
+        query: { id: 'sync-1', since: '2026-06-01T11:59:00.000Z' },
+      } as unknown as VercelRequest,
+      updatedRes.res,
+    );
+    expect(updatedRes.statusCode).toBe(200);
+    expect((updatedRes.body as DrawingDocument).metadata.id).toBe('sync-1');
+
+    // Invalid since -> 200 with full document
+    blobMocks.get.mockResolvedValueOnce(mockStream());
+    const invalidSinceRes = createMockRes();
+    await getDrawingHandler(
+      {
+        method: 'GET',
+        query: { id: 'sync-1', since: 'not-a-date' },
+      } as unknown as VercelRequest,
+      invalidSinceRes.res,
+    );
+    expect(invalidSinceRes.statusCode).toBe(200);
+  });
 });

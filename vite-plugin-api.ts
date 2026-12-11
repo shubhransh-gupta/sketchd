@@ -6,6 +6,7 @@ import {
   MAX_TTL_HOURS,
   getDrawing,
   getStorageBackend,
+  isUnchangedSince,
   saveDrawing,
 } from './api/lib/storage.js';
 
@@ -56,6 +57,8 @@ export function sketchdApiMiddleware() {
     if (drawingMatch && req.method === 'GET') {
       try {
         const id = decodeURIComponent(drawingMatch[1]);
+        const parsedUrl = new URL(url, 'http://localhost');
+        const since = parsedUrl.searchParams.get('since') ?? undefined;
         const outcome = await getDrawing(id, { allowMemoryFallback: true });
 
         if (outcome.status === 'not_found') {
@@ -67,6 +70,11 @@ export function sketchdApiMiddleware() {
             expired: true,
             expiresAt: outcome.expiresAt,
           });
+        }
+        if (isUnchangedSince(outcome.document, since)) {
+          res.statusCode = 204;
+          res.setHeader('Cache-Control', 'no-store');
+          return res.end();
         }
 
         return sendJson(res, 200, outcome.document);

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { HttpError, getDrawing } from '../lib/storage.js';
+import { HttpError, getDrawing, isUnchangedSince } from '../lib/storage.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -20,6 +20,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Missing drawing id' });
   }
 
+  const rawSince = req.query.since;
+  const since = Array.isArray(rawSince) ? rawSince[0] : rawSince;
+
   try {
     const outcome = await getDrawing(id);
     res.setHeader('Cache-Control', 'no-store');
@@ -34,6 +37,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         expired: true,
         expiresAt: outcome.expiresAt,
       });
+    }
+
+    if (isUnchangedSince(outcome.document, since)) {
+      return res.status(204).end();
     }
 
     return res.status(200).json(outcome.document);

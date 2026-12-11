@@ -1,4 +1,4 @@
-import { useReducer, useCallback, useMemo, type ReactNode } from 'react';
+import { useReducer, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import type {
   DrawingElement,
   DrawingDocument,
@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import { generateElementId } from '../lib/canvas';
 import {
+  checkDrawingUpdate,
   createNewDrawing,
   saveDrawingLocally,
   saveToCloud,
@@ -34,7 +35,9 @@ type DrawingAction =
   | { type: 'SET_LAST_SAVE_RESULT'; result: SaveResult | null; expiresAt?: string }
   | { type: 'UNDO' }
   | { type: 'REDO' }
-  | { type: 'LOAD_DOCUMENT'; doc: DrawingDocument }
+  | { type: 'LOAD_DOCUMENT'; doc: DrawingDocument; cloudBacked?: boolean }
+  | { type: 'APPLY_REMOTE_UPDATE'; remoteDoc: DrawingDocument }
+  | { type: 'SET_CLOUD_BACKED'; value: boolean }
   | { type: 'DUPLICATE_ELEMENTS'; ids: string[] }
   | { type: 'CLEAR_ALL' }
   | { type: 'SET_SAVE_STATUS'; status: SaveStatus }
@@ -48,7 +51,7 @@ type DrawingAction =
 
 const MAX_HISTORY = 50;
 
-function createInitialState(doc?: DrawingDocument): DrawingState {
+function createInitialState(doc?: DrawingDocument, cloudBacked = false): DrawingState {
   const document = doc ?? createNewDrawing();
   setCurrentDrawingId(document.metadata.id);
   return {
@@ -64,6 +67,33 @@ function createInitialState(doc?: DrawingDocument): DrawingState {
     developerMode: false,
     ttlHours: 24,
     lastSaveResult: null,
+    isCloudBacked: cloudBacked || Boolean(document.metadata.expiresAt),
+  };
+}
+
+export function applyRemoteDocumentUpdate(
+  currentDoc: DrawingDocument,
+  remoteDoc: DrawingDocument,
+  isDirty: boolean,
+): DrawingDocument {
+  if (!isDirty) {
+    return {
+      ...remoteDoc,
+      appState: currentDoc.appState,
+    };
+  }
+
+  const localIds = new Set(currentDoc.elements.map((el) => el.id));
+  const newRemoteElements = remoteDoc.elements.filter((el) => !localIds.has(el.id));
+  return {
+    ...currentDoc,
+    metadata: {
+      ...currentDoc.metadata,
+      updatedAt: remoteDoc.metadata.updatedAt,
+      expiresAt: remoteDoc.metadata.expiresAt ?? currentDoc.metadata.expiresAt,
+      version: Math.max(currentDoc.metadata.version, remoteDoc.metadata.version),
+    },
+    elements: [...currentDoc.elements, ...newRemoteElements],
   };
 }
 
@@ -162,6 +192,7 @@ function drawingReducer(state: DrawingState, action: DrawingAction): DrawingStat
       return {
         ...state,
         lastSaveResult: action.result,
+        isCloudBacked: action.result?.source === 'cloud' ? true : state.isCloudBacked,
         document: action.expiresAt
           ? {
               ...state.document,
@@ -194,7 +225,33 @@ function drawingReducer(state: DrawingState, action: DrawingAction): DrawingStat
 
     case 'LOAD_DOCUMENT':
       setCurrentDrawingId(action.doc.metadata.id);
-      return { ...createInitialState(action.doc), isFirstSave: false };
+      return {
+        ...createInitialState(action.doc, action.cloudBacked),
+        isFirstSave: false,
+      };
+
+    case 'APPLY_REMOTE_UPDATE': {
+      const updatedDoc = applyRemoteDocumentUpdate(
+        state.document,
+        action.remoteDoc,
+        state.isDirty,
+      );
+      if (state.isDirty) {
+        return {
+          ...state,
+          document: updatedDoc,
+        };
+      }
+      return {
+        ...state,
+        document: updatedDoc,
+        history: [updatedDoc.elements],
+        historyIndex: 0,
+      };
+    }
+
+    case 'SET_CLOUD_BACKED':
+      return { ...state, isCloudBacked: action.value };
 
     case 'DUPLICATE_ELEMENTS': {
       const toDuplicate = state.document.elements.filter((el) => action.ids.includes(el.id));
@@ -254,13 +311,20 @@ function drawingReducer(state: DrawingState, action: DrawingAction): DrawingStat
 export function DrawingProvider({
   children,
   initialDoc,
+  initialCloudBacked = false,
 }: {
   children: ReactNode;
   initialDoc?: DrawingDocument;
+  initialCloudBacked?: boolean;
 }) {
-  const [state, dispatch] = useReducer(drawingReducer, initialDoc, (doc) =>
-    createInitialState(doc),
+  const [state, dispatch] = useReducer(
+    drawingReducer,
+    { doc: initialDoc, cloudBacked: initialCloudBacked },
+    ({ doc, cloudBacked }) => createInitialState(doc, cloudBacked),
   );
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const addToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
@@ -271,6 +335,76 @@ export function DrawingProvider({
   const removeToast = useCallback((id: string) => {
     dispatch({ type: 'REMOVE_TOAST', id });
   }, []);
+
+  useEffect(() => {
+    if (!state.isCloudBacked) return;
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const pollForUpdates = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+
+      const current = stateRef.current;
+      if (!current.isCloudBacked || current.saveStatus === 'saving') return;
+
+      const drawingId = current.document.metadata.id;
+      const sinceUpdatedAt = current.document.metadata.updatedAt;
+      if (!drawingId || !sinceUpdatedAt) return;
+
+      inFlight = true;
+      try {
+        const result = await checkDrawingUpdate(drawingId, sinceUpdatedAt);
+        if (cancelled) return;
+
+        if (result.status === 'updated') {
+          const latest = stateRef.current;
+          if (
+            latest.saveStatus !== 'saving' &&
+            latest.document.metadata.id === drawingId &&
+            result.document.metadata.updatedAt !== latest.document.metadata.updatedAt
+          ) {
+            dispatch({ type: 'APPLY_REMOTE_UPDATE', remoteDoc: result.document });
+            addToast({
+              type: 'info',
+              title: 'Updated from cloud',
+              duration: 2500,
+            });
+          }
+        } else if (result.status === 'expired') {
+          dispatch({ type: 'SET_CLOUD_BACKED', value: false });
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = setInterval(pollForUpdates, 3000);
+    const handleFocusOrVisibility = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void pollForUpdates();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleFocusOrVisibility);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleFocusOrVisibility);
+    }
+
+    return () => {
+      cancelled = true;
+      clearInterval(intervalId);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleFocusOrVisibility);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleFocusOrVisibility);
+      }
+    };
+  }, [state.isCloudBacked, state.document.metadata.id, addToast]);
 
   const save = useCallback(
     async (overrideTtlHours?: RetentionHours): Promise<SaveResult | null> => {
@@ -325,9 +459,12 @@ export function DrawingProvider({
     [state.document, state.isFirstSave, state.ttlHours, addToast],
   );
 
-  const loadDocument = useCallback((doc: DrawingDocument) => {
-    dispatch({ type: 'LOAD_DOCUMENT', doc });
-  }, []);
+  const loadDocument = useCallback(
+    (doc: DrawingDocument, options?: { cloudBacked?: boolean }) => {
+      dispatch({ type: 'LOAD_DOCUMENT', doc, cloudBacked: options?.cloudBacked });
+    },
+    [],
+  );
 
   const value = useMemo<DrawingContextValue>(
     () => ({
