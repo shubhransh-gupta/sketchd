@@ -233,6 +233,70 @@ describe('backend storage & TTL', () => {
     const outcome = await getDrawing('missing-id-1');
     expect(outcome).toEqual({ status: 'not_found' });
   });
+
+  it('overwrites an existing drawing ID in Blob and updates updatedAt and expiresAt cleanly', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test_123';
+    const t1 = Date.parse('2026-06-01T10:00:00.000Z');
+    const t2 = Date.parse('2026-06-01T12:00:00.000Z');
+
+    let storedJson = '';
+    blobMocks.put.mockImplementation(async (_pathname: string, body: string) => {
+      storedJson = body;
+      return { url: 'https://blob.example/drawings/shared-edit-1.json' };
+    });
+    blobMocks.get.mockImplementation(async () => ({
+      statusCode: 200,
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(storedJson));
+          controller.close();
+        },
+      }),
+    }));
+
+    const initialDoc = makeDoc('shared-edit-1', 1);
+    const firstSave = await saveDrawing({ document: initialDoc, ttlHours: 24 }, { now: t1 });
+    expect(firstSave.expiresAt).toBe('2026-06-02T10:00:00.000Z');
+
+    const editedDoc = makeDoc('shared-edit-1', 3);
+    editedDoc.metadata.title = 'Edited Shared Drawing';
+    const secondSave = await saveDrawing({ document: editedDoc, ttlHours: 48 }, { now: t2 });
+    expect(secondSave.id).toBe('shared-edit-1');
+    expect(secondSave.ttlHours).toBe(48);
+    expect(secondSave.expiresAt).toBe('2026-06-03T12:00:00.000Z');
+    expect(blobMocks.put).toHaveBeenLastCalledWith(
+      'drawings/shared-edit-1.json',
+      expect.any(String),
+      expect.objectContaining({ allowOverwrite: true, addRandomSuffix: false }),
+    );
+
+    const loaded = await getDrawing('shared-edit-1', { now: t2 + 1000 });
+    expect(loaded.status).toBe('found');
+    if (loaded.status === 'found') {
+      expect(loaded.document.elements).toHaveLength(3);
+      expect(loaded.document.metadata.title).toBe('Edited Shared Drawing');
+      expect(loaded.document.metadata.createdAt).toBe('2026-01-01T00:00:00.000Z');
+      expect(loaded.document.metadata.updatedAt).toBe('2026-06-01T12:00:00.000Z');
+      expect(loaded.document.metadata.expiresAt).toBe('2026-06-03T12:00:00.000Z');
+      expect(loaded.document.metadata.ttlHours).toBe(48);
+    }
+  });
+
+  it('overwrites an existing drawing ID in memory fallback', async () => {
+    const t1 = Date.parse('2026-06-01T00:00:00.000Z');
+    const t2 = Date.parse('2026-06-01T01:00:00.000Z');
+
+    await saveDrawing({ document: makeDoc('mem-edit-1', 1), ttlHours: 24 }, { allowMemoryFallback: true, now: t1 });
+    await saveDrawing({ document: makeDoc('mem-edit-1', 2), ttlHours: 48 }, { allowMemoryFallback: true, now: t2 });
+
+    const loaded = await getDrawing('mem-edit-1', { allowMemoryFallback: true, now: t2 + 1000 });
+    expect(loaded.status).toBe('found');
+    if (loaded.status === 'found') {
+      expect(loaded.document.elements).toHaveLength(2);
+      expect(loaded.document.metadata.updatedAt).toBe('2026-06-01T01:00:00.000Z');
+      expect(loaded.document.metadata.expiresAt).toBe('2026-06-03T01:00:00.000Z');
+    }
+  });
 });
 
 describe('API handlers', () => {

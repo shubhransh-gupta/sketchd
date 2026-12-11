@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Copy, Pencil, Download, Clock } from 'lucide-react';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Copy, Pencil, Download, Clock, FilePlus2 } from 'lucide-react';
+import { EditorPage } from './EditorPage';
 import { TopBar } from '../components/TopBar/TopBar';
 import { Canvas } from '../components/Canvas/Canvas';
 import { ZoomControls } from '../components/ZoomControls/ZoomControls';
@@ -28,13 +29,13 @@ function formatExpiry(expiresAt?: string): string | null {
   });
 }
 
-function ViewerContent() {
+function ViewerContent({ drawingId }: { drawingId: string }) {
   const navigate = useNavigate();
   const { state, addToast } = useDrawing();
   const formattedExpiry = formatExpiry(state.document.metadata.expiresAt);
 
   const handleCopy = async () => {
-    const url = getShareUrl(window.location.pathname.split('/').pop() || '');
+    const url = getShareUrl(drawingId);
     try {
       await navigator.clipboard.writeText(url);
       addToast({ type: 'success', title: 'Link copied', duration: 2000 });
@@ -48,7 +49,11 @@ function ViewerContent() {
     addToast({ type: 'success', title: 'Downloaded .sketchd.json', duration: 2500 });
   };
 
-  const handleEdit = () => {
+  const handleEditDrawing = () => {
+    navigate(`/d/${drawingId}?mode=edit`);
+  };
+
+  const handleDuplicate = () => {
     const doc = createEditableCopy(state.document);
     sessionStorage.setItem('sketchd:pending-doc', JSON.stringify(doc));
     navigate('/');
@@ -78,9 +83,13 @@ function ViewerContent() {
           <Copy size={14} aria-hidden="true" />
           Copy
         </button>
-        <button className={`${styles.actionButton} ${styles.primary}`} onClick={handleEdit}>
+        <button className={styles.actionButton} onClick={handleDuplicate}>
+          <FilePlus2 size={14} aria-hidden="true" />
+          Duplicate
+        </button>
+        <button className={`${styles.actionButton} ${styles.primary}`} onClick={handleEditDrawing}>
           <Pencil size={14} aria-hidden="true" />
-          Open & Edit
+          Edit Drawing
         </button>
       </div>
       <Canvas readOnly />
@@ -93,14 +102,17 @@ function ViewerContent() {
 
 export function ViewerPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
+  const isEditMode = searchParams.get('mode') === 'edit';
+  const [loading, setLoading] = useState(!isEditMode);
   const [doc, setDoc] = useState<DrawingDocument | null>(null);
   const [expiredInfo, setExpiredInfo] = useState<{ expired: boolean; expiresAt?: string }>({
     expired: false,
   });
 
   useEffect(() => {
+    if (isEditMode) return;
     if (!id) {
       navigate('/');
       return;
@@ -127,7 +139,11 @@ export function ViewerPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, navigate]);
+  }, [id, isEditMode, navigate]);
+
+  if (isEditMode) {
+    return <EditorPage />;
+  }
 
   if (loading) {
     return (
@@ -159,7 +175,7 @@ export function ViewerPage() {
 
   return (
     <DrawingProvider initialDoc={doc ?? undefined}>
-      <ViewerContent />
+      <ViewerContent drawingId={id ?? ''} />
     </DrawingProvider>
   );
 }

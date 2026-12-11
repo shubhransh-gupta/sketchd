@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X, Copy, Check, Share2, Download, Clock, AlertTriangle, Cloud } from 'lucide-react';
-import { getShareUrl } from '../../lib/id';
+import { getShareUrl, type ShareMode } from '../../lib/id';
 import { exportDrawingJson } from '../../lib/storage';
 import { useDrawing } from '../../context/drawing-context-value';
 import type { RetentionHours } from '../../types';
@@ -28,7 +28,8 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
   const { state, setTtlHours, save, addToast } = useDrawing();
   const [copied, setCopied] = useState(false);
   const [updatingTtl, setUpdatingTtl] = useState(false);
-  const shareUrl = getShareUrl(drawingId);
+  const [shareMode, setShareMode] = useState<ShareMode>('view');
+  const shareUrl = getShareUrl(drawingId, shareMode);
 
   const isLocalOnly = state.lastSaveResult?.source === 'local';
   const expiresAt =
@@ -104,7 +105,10 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
           <div className={styles.statusBanner}>
             <Cloud size={16} className={styles.bannerIcon} aria-hidden="true" />
             <div>
-              <strong>Cloud link active.</strong> Anyone with this link can view or extract it on any device.
+              <strong>{shareMode === 'edit' ? 'Editable link active.' : 'Cloud link active.'}</strong>{' '}
+              {shareMode === 'edit'
+                ? 'Anyone with this link can edit and save changes to this drawing.'
+                : 'Anyone with this link can view or extract it on any device.'}
               {formattedExpiry && (
                 <span className={styles.expiryText}>
                   <Clock size={12} aria-hidden="true" /> Expires {formattedExpiry}
@@ -113,6 +117,28 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
             </div>
           </div>
         )}
+
+        <div className={styles.retentionRow}>
+          <span className={styles.retentionLabel}>Link access</span>
+          <div className={styles.retentionToggle} role="group" aria-label="Share link access mode">
+            <button
+              type="button"
+              className={`${styles.retentionOption} ${shareMode === 'view' ? styles.retentionActive : ''}`}
+              onClick={() => setShareMode('view')}
+              aria-pressed={shareMode === 'view'}
+            >
+              View Only
+            </button>
+            <button
+              type="button"
+              className={`${styles.retentionOption} ${shareMode === 'edit' ? styles.retentionActive : ''}`}
+              onClick={() => setShareMode('edit')}
+              aria-pressed={shareMode === 'edit'}
+            >
+              Can Edit
+            </button>
+          </div>
+        </div>
 
         {!readOnly && (
           <div className={styles.retentionRow}>
