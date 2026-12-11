@@ -325,6 +325,10 @@ export function DrawingProvider({
     [state.document, state.isFirstSave, state.ttlHours, addToast],
   );
 
+  const loadDocument = useCallback((doc: DrawingDocument) => {
+    dispatch({ type: 'LOAD_DOCUMENT', doc });
+  }, []);
+
   const value = useMemo<DrawingContextValue>(
     () => ({
       state,
@@ -351,10 +355,10 @@ export function DrawingProvider({
         const ids = state.document.appState.selectedElementIds;
         if (ids.length) dispatch({ type: 'DUPLICATE_ELEMENTS', ids });
       },
-      loadDocument: (doc) => dispatch({ type: 'LOAD_DOCUMENT', doc }),
+      loadDocument,
       clearAll: () => dispatch({ type: 'CLEAR_ALL' }),
     }),
-    [state, save, addToast, removeToast],
+    [state, save, addToast, removeToast, loadDocument],
   );
 
   return <DrawingContext.Provider value={value}>{children}</DrawingContext.Provider>;

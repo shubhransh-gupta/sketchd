@@ -38,9 +38,12 @@ function siteBasePath(): string {
   return import.meta.env.BASE_URL.replace(/\/$/, '');
 }
 
-export function getShareUrl(id: string): string {
+export type ShareMode = 'view' | 'edit';
+
+export function getShareUrl(id: string, mode: ShareMode = 'view'): string {
   const base = siteBasePath();
-  return `${siteOrigin()}${base}/d/${id}`;
+  const suffix = mode === 'edit' ? '?mode=edit' : '';
+  return `${siteOrigin()}${base}/d/${id}${suffix}`;
 }
 
 export function isGitHubPages(): boolean {

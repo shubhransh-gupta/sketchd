@@ -132,6 +132,7 @@ export async function saveDrawing(
 ): Promise<SaveDrawingResult> {
   const { document, ttlHours } = parseSavePayload(body);
   const now = options?.now ?? Date.now();
+  const nowIso = new Date(now).toISOString();
   const expiresAt = new Date(now + ttlHours * 60 * 60 * 1000).toISOString();
   const id = document.metadata.id;
 
@@ -140,6 +141,8 @@ export async function saveDrawing(
     metadata: {
       ...document.metadata,
       id,
+      createdAt: document.metadata.createdAt || nowIso,
+      updatedAt: nowIso,
       expiresAt,
       ttlHours,
     },
