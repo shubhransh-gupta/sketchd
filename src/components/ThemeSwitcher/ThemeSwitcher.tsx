@@ -1,10 +1,9 @@
-import { Monitor, Sun, Moon } from 'lucide-react';
+import { Sun, Moon } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { Tooltip } from '../Tooltip/Tooltip';
 import styles from './ThemeSwitcher.module.css';
 
 const THEMES = [
-  { mode: 'system' as const, icon: Monitor, label: 'System' },
   { mode: 'light' as const, icon: Sun, label: 'Light' },
   { mode: 'dark' as const, icon: Moon, label: 'Dark' },
 ];
