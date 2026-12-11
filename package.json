@@ -6,7 +6,7 @@
   "description": "Draw. Save. Share. No account. A fast, open-source infinite canvas — no login required.",
   "license": "MIT",
   "author": "Shubhransh Gupta (https://github.com/shubhransh-gupta)",
-  "homepage": "https://shubhransh-gupta.github.io/sketchd/",
+  "homepage": "https://sketchd.vercel.app/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/shubhransh-gupta/sketchd.git"

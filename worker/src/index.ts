@@ -115,7 +115,7 @@ async function saveDrawing(env: Env, doc: DrawingDocument): Promise<{ id: string
     throw new Error(`GitHub PUT failed: ${response.status} ${await response.text()}`);
   }
 
-  const siteUrl = env.SITE_URL || 'https://shubhransh-gupta.github.io/sketchd';
+  const siteUrl = env.SITE_URL || 'https://sketchd.vercel.app';
   return { id, url: `${siteUrl}/d/${id}` };
 }
 

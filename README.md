@@ -4,7 +4,7 @@
 
 ### Draw. Save. Share. No account.
 
-[![Live Demo](https://img.shields.io/badge/demo-live-6366f1?style=for-the-badge&logo=githubpages&logoColor=white)](https://shubhransh-gupta.github.io/sketchd/)
+[![Live Demo](https://img.shields.io/badge/demo-live-6366f1?style=for-the-badge&logo=githubpages&logoColor=white)](https://sketchd.vercel.app/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/shubhransh-gupta/sketchd?style=for-the-badge&logo=github&color=6366f1)](https://github.com/shubhransh-gupta/sketchd/stargazers)
 [![Open Source](https://img.shields.io/badge/open--source-❤️-f59e0b?style=for-the-badge)](https://github.com/shubhransh-gupta/sketchd)
@@ -12,7 +12,7 @@
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white)](https://vitejs.dev)
-[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-deployed-222?style=flat-square&logo=githubpages&logoColor=white)](https://shubhransh-gupta.github.io/sketchd/)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-deployed-222?style=flat-square&logo=githubpages&logoColor=white)](https://sketchd.vercel.app/)
 
 <br />
 
@@ -21,7 +21,7 @@ Open-source infinite canvas · save to GitHub · share with a URL · no signup e
 
 <br />
 
-[**Try it live →**](https://shubhransh-gupta.github.io/sketchd/) · [**Star on GitHub ⭐**](https://github.com/shubhransh-gupta/sketchd)
+[**Try it live →**](https://sketchd.vercel.app/) · [**Star on GitHub ⭐**](https://github.com/shubhransh-gupta/sketchd)
 
 <br />
 
@@ -122,7 +122,7 @@ npm run dev
 
 ## Deploy
 
-**Live:** [shubhransh-gupta.github.io/sketchd](https://shubhransh-gupta.github.io/sketchd/)
+**Live:** [sketchd.vercel.app](https://sketchd.vercel.app/)
 
 Pushes to `main` auto-deploy via GitHub Actions. See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for details.
 

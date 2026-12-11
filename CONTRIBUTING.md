@@ -4,7 +4,7 @@ Thanks for helping improve Sketch'd. This guide covers how to work with the repo
 
 ## Quick links
 
-- **Live app:** https://shubhransh-gupta.github.io/sketchd/
+- **Live app:** https://sketchd.vercel.app/
 - **Repo:** https://github.com/shubhransh-gupta/sketchd
 - **Drawing storage:** https://github.com/shubhransh-gupta/sketchd-drawings
 
@@ -86,7 +86,7 @@ npm run build:pages  # GitHub Pages (uses /sketchd/ base path)
 Every push to `main` triggers **Deploy to GitHub Pages**:
 
 1. `build` — install, typecheck, build, SPA 404 fallback
-2. `deploy` — publish to https://shubhransh-gupta.github.io/sketchd/
+2. `deploy` — publish to https://sketchd.vercel.app/
 
 PRs against `main` must pass both checks before merge.
 

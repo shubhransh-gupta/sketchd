@@ -72,7 +72,7 @@ npx wrangler deploy
 | `GITHUB_TOKEN` | `github_pat_...` |
 | `GITHUB_REPO` | `shubhransh-gupta/sketchd-drawings` |
 | `GITHUB_BRANCH` | `main` |
-| `SITE_URL` | `https://shubhransh-gupta.github.io/sketchd` |
+| `SITE_URL` | `https://sketchd.vercel.app` |
 
 3. Deploy — API lives at `https://your-project.vercel.app`
 4. Set GitHub secret `VITE_API_URL` to that URL (no trailing slash)
@@ -105,7 +105,7 @@ Leave `VITE_API_URL` empty locally — Vite middleware serves `/api/*` on the sa
 
 ## 4. Verify end-to-end
 
-1. Open https://shubhransh-gupta.github.io/sketchd/
+1. Open https://sketchd.vercel.app/
 2. Draw something → click **Save** → toast: *"Saved to GitHub"*
 3. Check [sketchd-drawings/drawings](https://github.com/shubhransh-gupta/sketchd-drawings/tree/main/drawings) for a new `.json` file
 4. Click **Share** → copy link
