@@ -1,0 +1,35 @@
+# Sketch'd
+
+> Draw. Save. Share. No account. A fast, open-source infinite canvas for diagrams, wireframes, and sketches — free, loginless, and instant.
+
+- **Live App**: https://sketchd.vercel.app/
+- **Repository**: https://github.com/shubhransh-gupta/sketchd
+- **License**: MIT
+
+## Core Features
+
+- **Infinite Canvas**: Pan, zoom, snap-to-grid, and draw rectangles, diamonds, ellipses, arrows, lines, freehand strokes, text, and images.
+- **No-Login Cloud Save & Retention**: Save drawings directly to Vercel Blob without signing in. Choose **48 hours** (default) or **7 days** retention; expired drawings are automatically cleaned up.
+- **View-Only & Editable Share Links**: Share read-only links (`/d/:id`) or collaborative editable links (`/d/:id?mode=edit`). Drawings must be named before sharing.
+- **Live Sync-on-Save**: Open tabs on the same shared drawing automatically poll and reflect updates saved by others while preserving local viewport pan/zoom.
+- **Portable `.sketchd.json` Export & Import**: Download any drawing as `.sketchd.json` and re-import it into the editor at any time.
+- **Image Upload**: Tap the Image tool (or drag-and-drop / paste) to upload `.png`, `.jpg`, `.jpeg`, or `.gif` images up to 200 KB.
+- **Light & Dark Mode**: Defaults to clean Light mode with one-click Dark mode toggle.
+- **Command Palette (`⌘K` / `Ctrl+K`)**: Quick access to tools, actions, and canvas commands.
+
+## Keyboard Shortcuts
+
+- `V`: Select / Remove
+- `H`: Hand (Pan)
+- `R`: Rectangle
+- `D`: Diamond
+- `O`: Ellipse
+- `A`: Arrow
+- `L`: Line
+- `P`: Freehand Draw
+- `T`: Text
+- `I`: Image Upload
+- `⌘K` / `Ctrl+K`: Command Palette
+- `⌘S` / `Ctrl+S`: Save to Cloud
+- `⌘Z` / `Ctrl+Z`: Undo
+- `⌘⇧Z` / `Ctrl+Y`: Redo

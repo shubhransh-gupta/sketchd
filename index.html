@@ -10,8 +10,8 @@
 
     <!-- Primary SEO -->
     <title>Sketch'd — Draw. Save. Share. No account.</title>
-    <meta name="description" content="A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone — free, open source, and no account required." />
-    <meta name="keywords" content="sketchd, sketched, infinite canvas, online drawing tool, whiteboard, excalidraw alternative, free drawing app, vector canvas, diagramming tool, loginless whiteboard" />
+    <meta name="description" content="A fast, loginless infinite canvas. Draw diagrams, save to cloud for 48h or 7 days, share view-only or editable links with live sync, and export .sketchd.json — free and open source." />
+    <meta name="keywords" content="sketchd, sketched, infinite canvas, online drawing tool, whiteboard, excalidraw alternative, free drawing app, vector canvas, diagramming tool, loginless whiteboard, collaborative whiteboard, shareable canvas" />
     <meta name="author" content="Shubhransh Gupta" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow" />
@@ -25,7 +25,7 @@
     <!-- Open Graph -->
     <meta property="og:site_name" content="Sketch'd" />
     <meta property="og:title" content="Sketch'd — Draw. Save. Share. No account." />
-    <meta property="og:description" content="A fast, loginless infinite canvas. Draw anything, save it to GitHub, and share it with anyone." />
+    <meta property="og:description" content="A fast, loginless infinite canvas. Draw diagrams, save to cloud for 48h or 7 days, share view-only or editable links with live sync, and export .sketchd.json." />
     <meta property="og:url" content="https://sketchd.vercel.app/" />
     <meta property="og:image" content="https://sketchd.vercel.app/og-image.svg" />
     <meta property="og:type" content="website" />
@@ -34,7 +34,7 @@
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sketch'd — Draw. Save. Share. No account." />
-    <meta name="twitter:description" content="A fast, loginless infinite canvas. Draw anything, save it to GitHub, and share it with anyone." />
+    <meta name="twitter:description" content="A fast, loginless infinite canvas. Draw diagrams, save to cloud for 48h or 7 days, share view-only or editable links with live sync, and export .sketchd.json." />
     <meta name="twitter:image" content="https://sketchd.vercel.app/og-image.svg" />
 
     <!-- Structured data: WebApplication -->
@@ -45,10 +45,21 @@
       "name": "Sketch'd",
       "alternateName": ["Sketched", "Sketchd Infinite Canvas"],
       "url": "https://sketchd.vercel.app/",
-      "description": "A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone.",
+      "description": "A fast, loginless infinite canvas. Draw diagrams, save to cloud for 48h or 7 days, share view-only or editable links with live sync, and export .sketchd.json.",
       "applicationCategory": "DesignApplication",
       "operatingSystem": "Any",
       "browserRequirements": "Requires JavaScript",
+      "dateModified": "2026-12-11",
+      "screenshot": "https://sketchd.vercel.app/og-image.svg",
+      "license": "https://opensource.org/licenses/MIT",
+      "codeRepository": "https://github.com/shubhransh-gupta/sketchd",
+      "featureList": [
+        "Infinite canvas with shapes, arrows, freehand draw, text, and image upload (PNG/JPG/JPEG/GIF up to 200 KB)",
+        "No-login cloud persistence with 48-hour and 7-day retention",
+        "View-only and editable share links with live sync-on-save",
+        "Portable .sketchd.json export and import",
+        "Light and Dark mode with Command Palette (Cmd+K)"
+      ],
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -71,10 +82,18 @@
   </head>
   <body>
     <noscript>
-      <div style="max-width:720px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif">
+      <div style="max-width:720px;margin:2rem auto;padding:1rem;font-family:system-ui,sans-serif;line-height:1.6">
         <h1>Sketch'd — Draw. Save. Share. No account.</h1>
-        <p>A fast, loginless infinite canvas. Draw anything, sketch diagrams, save to GitHub, and share with anyone.</p>
-        <p><a href="https://sketchd.vercel.app/">Open Sketch'd</a> — JavaScript is required to use the canvas.</p>
+        <p>A fast, loginless infinite canvas for diagrams, wireframes, and sketches — free, open source, and instant.</p>
+        <h2>Features</h2>
+        <ul>
+          <li>Infinite canvas with rectangles, diamonds, ellipses, arrows, lines, freehand draw, text, and PNG/JPG/JPEG/GIF image upload (up to 200 KB).</li>
+          <li>No-login cloud save with 48-hour or 7-day retention.</li>
+          <li>View-only and editable share links with live sync-on-save across tabs.</li>
+          <li>Portable <code>.sketchd.json</code> export and import.</li>
+          <li>Light and Dark mode plus <code>Cmd+K</code> / <code>Ctrl+K</code> Command Palette.</li>
+        </ul>
+        <p><a href="https://sketchd.vercel.app/">Open Sketch'd</a> — JavaScript is required to use the interactive canvas. <a href="https://github.com/shubhransh-gupta/sketchd">Source on GitHub</a>.</p>
       </div>
     </noscript>
     <div id="root"></div>
