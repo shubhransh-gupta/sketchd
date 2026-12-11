@@ -1,9 +1,9 @@
-import { del, get, put } from '@vercel/blob';
+import { del, get, list, put } from '@vercel/blob';
 import type { DrawingDocument, DrawingMetadata } from '../../src/types/index.js';
 import { getDrawingFromGitHub, getGitHubConfig, saveDrawingToGitHub } from './github.js';
 
-export const DEFAULT_TTL_HOURS = 24;
-export const MAX_TTL_HOURS = 48;
+export const DEFAULT_TTL_HOURS = 48;
+export const MAX_TTL_HOURS = 168;
 export const MIN_TTL_HOURS = 1;
 export const MAX_DOCUMENT_BYTES = Math.floor(4.5 * 1024 * 1024); // 4.5 MB
 export const VALID_DRAWING_ID_RE = /^[a-z0-9-]+$/i;
@@ -276,4 +276,72 @@ export async function getDrawing(
     503,
     'Cloud storage is not configured. Set BLOB_READ_WRITE_TOKEN or GITHUB_TOKEN and GITHUB_REPO.',
   );
+}
+
+export interface CleanupResult {
+  scanned: number;
+  deleted: number;
+  kept: number;
+}
+
+export async function cleanupExpiredDrawings(options?: {
+  now?: number;
+}): Promise<CleanupResult> {
+  if (getStorageBackend() !== 'blob') {
+    return { scanned: 0, deleted: 0, kept: 0 };
+  }
+
+  const now = options?.now ?? Date.now();
+  const maxAgeMs = MAX_TTL_HOURS * 60 * 60 * 1000;
+  let scanned = 0;
+  let deleted = 0;
+  let kept = 0;
+  let cursor: string | undefined;
+
+  do {
+    const page = await list({ prefix: 'drawings/', cursor });
+
+    for (const blob of page.blobs) {
+      scanned += 1;
+      let shouldDelete = false;
+
+      try {
+        const result = await get(blob.pathname, { access: 'private', useCache: false });
+        if (!result || result.statusCode !== 200 || !result.stream) {
+          kept += 1;
+          continue;
+        }
+
+        const raw = await new Response(result.stream).text();
+        const doc = JSON.parse(raw) as StoredDrawingDocument;
+        const expiresAt = doc.metadata?.expiresAt;
+
+        if (expiresAt) {
+          shouldDelete = isExpired(expiresAt, now);
+        } else if (blob.uploadedAt) {
+          shouldDelete = now - new Date(blob.uploadedAt).getTime() > maxAgeMs;
+        }
+      } catch (err) {
+        console.warn('[api/cleanup] Failed to inspect blob:', blob.pathname, err);
+        kept += 1;
+        continue;
+      }
+
+      if (shouldDelete) {
+        try {
+          await del(blob.pathname);
+          deleted += 1;
+        } catch (err) {
+          console.warn('[api/cleanup] Failed to delete expired blob:', blob.pathname, err);
+          kept += 1;
+        }
+      } else {
+        kept += 1;
+      }
+    }
+
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+
+  return { scanned, deleted, kept };
 }

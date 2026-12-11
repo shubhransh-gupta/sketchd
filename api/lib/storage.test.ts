@@ -7,24 +7,28 @@ const blobMocks = vi.hoisted(() => ({
   put: vi.fn(),
   get: vi.fn(),
   del: vi.fn(),
+  list: vi.fn(),
 }));
 
 vi.mock('@vercel/blob', () => ({
   put: blobMocks.put,
   get: blobMocks.get,
   del: blobMocks.del,
+  list: blobMocks.list,
 }));
 
 import {
   DEFAULT_TTL_HOURS,
   MAX_TTL_HOURS,
   clampTtlHours,
+  cleanupExpiredDrawings,
   clearMemoryStore,
   getDrawing,
   getStorageBackend,
   parseSavePayload,
   saveDrawing,
 } from './storage.js';
+import cleanupHandler from '../cleanup.js';
 import healthHandler from '../health.js';
 import saveHandler from '../save.js';
 import getDrawingHandler from '../drawings/[id].js';
@@ -118,23 +122,25 @@ describe('backend storage & TTL', () => {
     process.env = { ...origEnv };
   });
 
-  it('clamps ttlHours between 1 and 48 with default 24', () => {
+  it('clamps ttlHours between 1 and 168 with default 48', () => {
+    expect(DEFAULT_TTL_HOURS).toBe(48);
+    expect(MAX_TTL_HOURS).toBe(168);
     expect(clampTtlHours()).toBe(DEFAULT_TTL_HOURS);
     expect(clampTtlHours(null)).toBe(DEFAULT_TTL_HOURS);
     expect(clampTtlHours('')).toBe(DEFAULT_TTL_HOURS);
     expect(clampTtlHours('not-a-number')).toBe(DEFAULT_TTL_HOURS);
     expect(clampTtlHours(0)).toBe(1);
     expect(clampTtlHours(-10)).toBe(1);
-    expect(clampTtlHours(24)).toBe(24);
-    expect(clampTtlHours(48)).toBe(MAX_TTL_HOURS);
-    expect(clampTtlHours(100)).toBe(MAX_TTL_HOURS);
+    expect(clampTtlHours(48)).toBe(48);
+    expect(clampTtlHours(168)).toBe(MAX_TTL_HOURS);
+    expect(clampTtlHours(250)).toBe(MAX_TTL_HOURS);
     expect(clampTtlHours(36.4)).toBe(36);
   });
 
   it('parses both wrapped and raw DrawingDocument payloads and validates id/size', () => {
     const doc = makeDoc('valid-id-99');
-    expect(parseSavePayload({ document: doc, ttlHours: 48 }).ttlHours).toBe(48);
-    expect(parseSavePayload(doc).ttlHours).toBe(24);
+    expect(parseSavePayload({ document: doc, ttlHours: 168 }).ttlHours).toBe(168);
+    expect(parseSavePayload(doc).ttlHours).toBe(48);
 
     expect(() => parseSavePayload(null)).toThrowError(/Invalid drawing document/);
     expect(() => parseSavePayload({ metadata: { id: '../bad' }, elements: [] })).toThrowError(
@@ -321,14 +327,14 @@ describe('API handlers', () => {
       ok: true,
       storage: 'none',
       repo: null,
-      defaultTtlHours: 24,
-      maxTtlHours: 48,
+      defaultTtlHours: 48,
+      maxTtlHours: 168,
     });
 
     process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test';
     const mock2 = createMockRes();
     healthHandler({ method: 'GET' } as VercelRequest, mock2.res);
-    expect(mock2.body).toMatchObject({ ok: true, storage: 'blob', defaultTtlHours: 24, maxTtlHours: 48 });
+    expect(mock2.body).toMatchObject({ ok: true, storage: 'blob', defaultTtlHours: 48, maxTtlHours: 168 });
   });
 
   it('save handler validates method, body, and returns 503 when unconfigured', async () => {
@@ -438,5 +444,77 @@ describe('API handlers', () => {
       invalidSinceRes.res,
     );
     expect(invalidSinceRes.statusCode).toBe(200);
+  });
+
+  it('cleanupExpiredDrawings deletes expired 48h blobs while keeping active 7d blobs', async () => {
+    process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_test';
+    const now = Date.parse('2026-06-04T00:00:00.000Z'); // +72h after 2026-06-01
+
+    const expired48hDoc = {
+      ...makeDoc('expired-48h'),
+      metadata: {
+        ...makeDoc('expired-48h').metadata,
+        expiresAt: '2026-06-03T00:00:00.000Z', // expired 24h ago
+      },
+    };
+    const active7dDoc = {
+      ...makeDoc('active-7d'),
+      metadata: {
+        ...makeDoc('active-7d').metadata,
+        expiresAt: '2026-06-08T00:00:00.000Z', // still valid
+      },
+    };
+
+    blobMocks.list
+      .mockResolvedValueOnce({
+        blobs: [{ pathname: 'drawings/expired-48h.json', uploadedAt: new Date('2026-06-01T00:00:00.000Z') }],
+        hasMore: true,
+        cursor: 'page-2',
+      })
+      .mockResolvedValueOnce({
+        blobs: [{ pathname: 'drawings/active-7d.json', uploadedAt: new Date('2026-06-01T00:00:00.000Z') }],
+        hasMore: false,
+        cursor: undefined,
+      });
+
+    const toStream = (obj: unknown) => ({
+      statusCode: 200,
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify(obj)));
+          controller.close();
+        },
+      }),
+    });
+
+    blobMocks.get
+      .mockResolvedValueOnce(toStream(expired48hDoc))
+      .mockResolvedValueOnce(toStream(active7dDoc));
+    blobMocks.del.mockResolvedValueOnce(undefined);
+
+    const summary = await cleanupExpiredDrawings({ now });
+    expect(summary).toEqual({ scanned: 2, deleted: 1, kept: 1 });
+    expect(blobMocks.list).toHaveBeenNthCalledWith(1, { prefix: 'drawings/', cursor: undefined });
+    expect(blobMocks.list).toHaveBeenNthCalledWith(2, { prefix: 'drawings/', cursor: 'page-2' });
+    expect(blobMocks.del).toHaveBeenCalledTimes(1);
+    expect(blobMocks.del).toHaveBeenCalledWith('drawings/expired-48h.json');
+  });
+
+  it('cleanup handler enforces CRON_SECRET when set and returns cleanup summary', async () => {
+    process.env.CRON_SECRET = 'super-secret-cron';
+    const unauthRes = createMockRes();
+    await cleanupHandler(
+      { method: 'GET', headers: { authorization: 'Bearer wrong' } } as unknown as VercelRequest,
+      unauthRes.res,
+    );
+    expect(unauthRes.statusCode).toBe(401);
+
+    const authRes = createMockRes();
+    await cleanupHandler(
+      { method: 'GET', headers: { authorization: 'Bearer super-secret-cron' } } as unknown as VercelRequest,
+      authRes.res,
+    );
+    expect(authRes.statusCode).toBe(200);
+    expect(authRes.body).toEqual({ ok: true, scanned: 0, deleted: 0, kept: 0 });
   });
 });

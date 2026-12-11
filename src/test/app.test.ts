@@ -57,10 +57,10 @@ describe('storage', () => {
     expect(doc.elements).toEqual([]);
   });
 
-  it('saves to cloud with requested ttlHours and stores expiresAt', async () => {
+  it('saves to cloud with requested ttlHours (default 48 and 168) and stores expiresAt', async () => {
     const { createNewDrawing, saveToCloud, loadDrawingLocally } = await import('../lib/storage');
     const doc = createNewDrawing('Cloud Test');
-    const expiresAt = '2026-12-13T14:00:00.000Z';
+    const expiresAt = '2026-12-18T14:00:00.000Z';
 
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -69,18 +69,18 @@ describe('storage', () => {
         id: doc.metadata.id,
         url: `/d/${doc.metadata.id}`,
         expiresAt,
-        ttlHours: 48,
+        ttlHours: 168,
         storage: 'blob',
       }),
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await saveToCloud(doc, 48);
+    const result = await saveToCloud(doc, 168);
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/save',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ document: doc, ttlHours: 48 }),
+        body: JSON.stringify({ document: doc, ttlHours: 168 }),
       }),
     );
     expect(result).toEqual({
@@ -88,10 +88,20 @@ describe('storage', () => {
       id: doc.metadata.id,
       url: `/d/${doc.metadata.id}`,
       expiresAt,
-      ttlHours: 48,
+      ttlHours: 168,
       storage: 'blob',
     });
     expect(loadDrawingLocally(doc.metadata.id)?.metadata.expiresAt).toBe(expiresAt);
+
+    // Default ttlHours is 48
+    await saveToCloud(doc);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/save',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ document: doc, ttlHours: 48 }),
+      }),
+    );
   });
 
   it('falls back to local result when cloud save fails', async () => {
@@ -107,7 +117,7 @@ describe('storage', () => {
       }),
     );
 
-    const result = await saveToCloud(doc, 24);
+    const result = await saveToCloud(doc, 48);
     expect(result.source).toBe('local');
     if (result.source === 'local') {
       expect(result.warning).toBeTruthy();
@@ -289,7 +299,7 @@ describe('editable share UI & routing', () => {
     vi.unstubAllGlobals();
   });
 
-  it('toggles between View Only and Can Edit links in ShareDialog', async () => {
+  it('toggles between View Only and Can Edit links and shows 48 hours / 7 days retention in ShareDialog', async () => {
     const React = await import('react');
     const { render, screen, fireEvent } = await import('@testing-library/react');
     const { DrawingProvider } = await import('../context/DrawingContext');
@@ -307,6 +317,8 @@ describe('editable share UI & routing', () => {
     );
 
     expect(screen.getByText(/\/d\/calm-river-12$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '48 hours' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'Can Edit' }));
     expect(screen.getByText(/\/d\/calm-river-12\?mode=edit$/)).toBeInTheDocument();

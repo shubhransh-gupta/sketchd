@@ -79,7 +79,7 @@ export interface DrawingMetadata {
   expiresAt?: string;
 }
 
-export type RetentionHours = 24 | 48;
+export type RetentionHours = 48 | 168;
 
 export type SaveResult =
   | {

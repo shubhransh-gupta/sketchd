@@ -144,7 +144,7 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
           <div className={styles.retentionRow}>
             <span className={styles.retentionLabel}>Link retention</span>
             <div className={styles.retentionToggle} role="group" aria-label="Link retention duration">
-              {([24, 48] as RetentionHours[]).map((hours) => (
+              {([48, 168] as RetentionHours[]).map((hours) => (
                 <button
                   key={hours}
                   type="button"
@@ -153,7 +153,7 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
                   disabled={updatingTtl}
                   aria-pressed={state.ttlHours === hours}
                 >
-                  {hours}h
+                  {hours === 168 ? '7 days' : '48 hours'}
                 </button>
               ))}
             </div>
@@ -193,7 +193,7 @@ export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialo
           </button>
         )}
 
-        <p className={styles.footer}>No account required.</p>
+        <p className={styles.footer}>No account required. Expired links are automatically deleted.</p>
       </div>
     </div>
   );

@@ -99,7 +99,7 @@ function EditorWithDoc({ drawingId }: { drawingId?: string }) {
           <Clock size={32} className={styles.expiredIcon} aria-hidden="true" />
           <h1 className={styles.expiredTitle}>This shared drawing has expired</h1>
           <p className={styles.expiredDescription}>
-            Temporary share links are retained for up to 48 hours without an account.
+            Temporary share links are retained for up to 7 days without an account.
             {expiredAt ? ` This link expired on ${expiredAt}.` : ''}
           </p>
           <Link to="/" className={styles.expiredAction}>
