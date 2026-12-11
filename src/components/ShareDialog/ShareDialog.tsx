@@ -1,18 +1,56 @@
 import { useState } from 'react';
-import { X, Copy, Check, Share2 } from 'lucide-react';
+import { X, Copy, Check, Share2, Download, Clock, AlertTriangle, Cloud } from 'lucide-react';
 import { getShareUrl } from '../../lib/id';
+import { exportDrawingJson } from '../../lib/storage';
 import { useDrawing } from '../../context/drawing-context-value';
+import type { RetentionHours } from '../../types';
 import styles from './ShareDialog.module.css';
 
 interface ShareDialogProps {
   drawingId: string;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
-export function ShareDialog({ drawingId, onClose }: ShareDialogProps) {
-  const { addToast } = useDrawing();
+function formatExpiry(expiresAt?: string): string | null {
+  if (!expiresAt) return null;
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+export function ShareDialog({ drawingId, readOnly = false, onClose }: ShareDialogProps) {
+  const { state, setTtlHours, save, addToast } = useDrawing();
   const [copied, setCopied] = useState(false);
+  const [updatingTtl, setUpdatingTtl] = useState(false);
   const shareUrl = getShareUrl(drawingId);
+
+  const isLocalOnly = state.lastSaveResult?.source === 'local';
+  const expiresAt =
+    (state.lastSaveResult?.source === 'cloud' ? state.lastSaveResult.expiresAt : undefined) ??
+    state.document.metadata.expiresAt;
+  const formattedExpiry = formatExpiry(expiresAt);
+
+  const handleRetentionChange = async (hours: RetentionHours) => {
+    if (hours === state.ttlHours || updatingTtl) return;
+    setTtlHours(hours);
+    setUpdatingTtl(true);
+    try {
+      await save(hours);
+    } finally {
+      setUpdatingTtl(false);
+    }
+  };
+
+  const handleDownload = () => {
+    exportDrawingJson(state.document);
+    addToast({ type: 'success', title: 'Downloaded .sketchd.json', duration: 2500 });
+  };
 
   const copyLink = async () => {
     try {
@@ -55,9 +93,46 @@ export function ShareDialog({ drawingId, onClose }: ShareDialogProps) {
           </button>
         </div>
 
-        <p className={styles.description}>
-          Anyone with this link can view your drawing — save to cloud first so it loads for others.
-        </p>
+        {isLocalOnly ? (
+          <div className={styles.warningBanner} role="alert">
+            <AlertTriangle size={16} className={styles.bannerIcon} aria-hidden="true" />
+            <div>
+              <strong>Saved locally only.</strong> Cloud persistence is unavailable, so this link only works in this browser. Download <code>.sketchd.json</code> below to move it to another device.
+            </div>
+          </div>
+        ) : (
+          <div className={styles.statusBanner}>
+            <Cloud size={16} className={styles.bannerIcon} aria-hidden="true" />
+            <div>
+              <strong>Cloud link active.</strong> Anyone with this link can view or extract it on any device.
+              {formattedExpiry && (
+                <span className={styles.expiryText}>
+                  <Clock size={12} aria-hidden="true" /> Expires {formattedExpiry}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!readOnly && (
+          <div className={styles.retentionRow}>
+            <span className={styles.retentionLabel}>Link retention</span>
+            <div className={styles.retentionToggle} role="group" aria-label="Link retention duration">
+              {([24, 48] as RetentionHours[]).map((hours) => (
+                <button
+                  key={hours}
+                  type="button"
+                  className={`${styles.retentionOption} ${state.ttlHours === hours ? styles.retentionActive : ''}`}
+                  onClick={() => handleRetentionChange(hours)}
+                  disabled={updatingTtl}
+                  aria-pressed={state.ttlHours === hours}
+                >
+                  {hours}h
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className={styles.urlBox}>
           <span className={`mono ${styles.url}`}>{shareUrl.replace(/^https?:\/\//, '')}</span>
@@ -78,6 +153,11 @@ export function ShareDialog({ drawingId, onClose }: ShareDialogProps) {
               Copy link
             </>
           )}
+        </button>
+
+        <button className={styles.shareNative} onClick={handleDownload}>
+          <Download size={16} aria-hidden="true" />
+          Download .sketchd.json
         </button>
 
         {typeof navigator !== 'undefined' && 'share' in navigator && (

@@ -7,11 +7,13 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const isGitHubPages = process.env.GITHUB_PAGES === 'true';
 
-  // Make GitHub env vars available to dev API middleware
-  process.env.GITHUB_TOKEN = env.GITHUB_TOKEN || process.env.GITHUB_TOKEN;
-  process.env.GITHUB_REPO = env.GITHUB_REPO || process.env.GITHUB_REPO;
-  process.env.GITHUB_BRANCH = env.GITHUB_BRANCH || process.env.GITHUB_BRANCH;
-  process.env.SITE_URL = env.SITE_URL || process.env.SITE_URL;
+  // Make storage env vars available to dev API middleware without coercing undefined to 'undefined'
+  for (const key of ['BLOB_READ_WRITE_TOKEN', 'GITHUB_TOKEN', 'GITHUB_REPO', 'GITHUB_BRANCH', 'SITE_URL'] as const) {
+    const value = env[key] || process.env[key];
+    if (value) {
+      process.env[key] = value;
+    }
+  }
 
   return {
     base: isGitHubPages ? '/sketchd/' : '/',

@@ -61,6 +61,59 @@
   animation: spin 0.8s linear infinite;
 }
 
+.expiryBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  backdrop-filter: blur(12px);
+}
+
+.expiredState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--space-6);
+}
+
+.expiredCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 420px;
+  padding: var(--space-6);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  gap: var(--space-3);
+}
+
+.expiredIcon {
+  color: var(--text-tertiary);
+}
+
+.expiredTitle {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.expiredDescription {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-2);
+}
+
 @media (max-width: 768px) {
   .actions {
     top: auto;
@@ -69,5 +122,6 @@
     left: var(--space-3);
     margin-top: 0;
     justify-content: center;
+    flex-wrap: wrap;
   }
 }

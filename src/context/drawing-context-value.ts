@@ -6,6 +6,8 @@ import type {
   ToolType,
   SaveStatus,
   ToastMessage,
+  RetentionHours,
+  SaveResult,
 } from '../types';
 
 export interface DrawingState {
@@ -19,6 +21,8 @@ export interface DrawingState {
   isFirstSave: boolean;
   isOnline: boolean;
   developerMode: boolean;
+  ttlHours: RetentionHours;
+  lastSaveResult: SaveResult | null;
 }
 
 export interface DrawingContextValue {
@@ -31,9 +35,10 @@ export interface DrawingContextValue {
   selectElements: (ids: string[]) => void;
   setAppState: (state: Partial<AppState>) => void;
   setTitle: (title: string) => void;
+  setTtlHours: (hours: RetentionHours) => void;
   undo: () => void;
   redo: () => void;
-  save: () => Promise<void>;
+  save: (overrideTtlHours?: RetentionHours) => Promise<SaveResult | null>;
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
   removeToast: (id: string) => void;
   duplicateSelected: () => void;

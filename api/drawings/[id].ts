@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import type { DrawingDocument } from '../../src/types/index.js';
-import { saveDrawingToGitHub, getDrawingFromGitHub } from '../lib/github';
+import { HttpError, getDrawing } from '../lib/storage.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -15,19 +14,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const id = req.query.id as string;
+  const rawId = req.query.id;
+  const id = Array.isArray(rawId) ? rawId[0] : rawId;
   if (!id) {
     return res.status(400).json({ error: 'Missing drawing id' });
   }
 
   try {
-    const doc = await getDrawingFromGitHub(id);
-    if (!doc) {
+    const outcome = await getDrawing(id);
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (outcome.status === 'not_found') {
       return res.status(404).json({ error: 'Drawing not found' });
     }
-    res.setHeader('Cache-Control', 'public, max-age=60');
-    return res.status(200).json(doc);
+
+    if (outcome.status === 'expired') {
+      return res.status(410).json({
+        error: 'Drawing expired',
+        expired: true,
+        expiresAt: outcome.expiresAt,
+      });
+    }
+
+    return res.status(200).json(outcome.document);
   } catch (error) {
+    if (error instanceof HttpError) {
+      return res.status(error.statusCode).json(error.body);
+    }
     const message = error instanceof Error ? error.message : 'Load failed';
     console.error('[api/drawings]', message);
     return res.status(503).json({ error: message });

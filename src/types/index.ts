@@ -76,7 +76,26 @@ export interface DrawingMetadata {
   updatedAt: string;
   version: number;
   formatVersion: number;
+  expiresAt?: string;
 }
+
+export type RetentionHours = 24 | 48;
+
+export type SaveResult =
+  | {
+      source: 'cloud';
+      id: string;
+      url: string;
+      expiresAt?: string;
+      ttlHours?: number;
+      storage?: string;
+    }
+  | {
+      source: 'local';
+      id: string;
+      url: string;
+      warning?: string;
+    };
 
 export interface DrawingDocument {
   metadata: DrawingMetadata;
