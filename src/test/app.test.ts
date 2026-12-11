@@ -589,3 +589,66 @@ describe('live save sync', () => {
     expect(dirtyMerged.elements.map((e) => e.id)).toEqual(['el-local', 'el-remote']);
   });
 });
+
+describe('theme defaults', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      clear: () => {
+        store.clear();
+      },
+    });
+    // Simulate OS/browser dark mode preference to verify app still defaults to light
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-color-scheme: dark)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }));
+  });
+
+  afterEach(async () => {
+    const { cleanup } = await import('@testing-library/react');
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to light mode when localStorage is empty and toggles to dark when clicked', async () => {
+    const React = await import('react');
+    const { render, screen, fireEvent, cleanup } = await import('@testing-library/react');
+    cleanup();
+    const { ThemeProvider } = await import('../context/ThemeContext');
+    const { ThemeSwitcher } = await import('../components/ThemeSwitcher/ThemeSwitcher');
+
+    render(
+      React.createElement(ThemeProvider, {
+        children: React.createElement(ThemeSwitcher),
+      }),
+    );
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(screen.getByRole('button', { name: 'Light theme' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dark theme' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem('sketchd:theme')).toBe('dark');
+    expect(screen.getByRole('button', { name: 'Dark theme' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+});
